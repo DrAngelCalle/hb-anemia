@@ -715,6 +715,12 @@ nav.tabs.sub button { min-width: 44px; padding-left: 4px; padding-right: 4px; fo
 /* Ficha: subtítulos de primera y última Hb */
 .card h3.hbsub { font-size: 15px; font-weight: 650; margin: 4px 0 -4px; color: var(--ink); }
 .card h3.hbsub ~ h3.hbsub { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+/* Equivalencias: cantidad para 30 días */
+.eqlist .eq-month { grid-column: 1 / -1; font-size: 13.5px; color: var(--ink); background: var(--accent-soft); border-radius: 8px; padding: 6px 10px; margin-top: 2px; }
+/* Gráfico de la Hb del paciente */
+.hbchart { margin: 6px 0 0; }
+.hbchart svg { width: 100%; max-width: 520px; height: auto; display: block; }
+.hbchart figcaption { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
 
 .brand { display: flex; flex-direction: column; gap: 4px; }
 </style>
@@ -2201,6 +2207,29 @@ const HBFua = (() => {
     return String(Math.floor(w + days(base, date) / 7));
   }
   const imcOf = (kg, cm) => { const k = num(kg), c = num(cm); return k && c ? (k / Math.pow(c / 100, 2)).toFixed(1) : ""; };
+  // Cantidad para 30 días según la presentación, a partir de la cantidad diaria administrable (Clin.equivalents).
+  // 20 gotas = 1 mL. Frasco: el más pequeño que alcanza para los 30 días; si ninguno alcanza, el más grande las veces necesarias.
+  const GOTAS_POR_ML = 20, DIAS_SUPLE = 30;
+  const rd = (x) => Math.round(x * 10) / 10;
+  // Frascos que el establecimiento registra en Ajustes › FUA (presentaciones sin tamaño en el catálogo SISMED)
+  function extraOf(cfg) {
+    const v = num(cfg && cfg.frasPm);
+    return v > 0 ? [{ code: String((cfg && cfg.frasPmCod) || "").trim(), name: "HIERRO POLIMALTOSADO " + v + " mL JBE (frasco del establecimiento)", form: "pmJarabe", vol: v, kind: "jbe", local: true }] : [];
+  }
+  function supply(eq, days, extra) {
+    days = days || DIAS_SUPLE;
+    if (!eq || eq.qty == null || !(eq.qty > 0)) return null;
+    const list = MEDS.concat(extra || []).filter((m) => m.form === eq.key).sort((a, b) => a.vol - b.vol);
+    if (/^tableta/.test(eq.unit)) {
+      const n = Math.round(eq.qty * days);
+      return { days, perDay: eq.qty, unit: "tabletas", total: n, qty: n, med: list[0] || null, text: days + " días: " + n + " tabletas (" + eq.qty + " al día)" };
+    }
+    const isDrop = /^gota/.test(eq.unit), drops = isDrop ? Math.round(eq.qty * days) : null, ml = rd(isDrop ? eq.qty * days / GOTAS_POR_ML : eq.qty * days);
+    const head = days + " días: " + (drops != null ? drops + " gotas = " + ml + " mL" : ml + " mL");
+    if (!list.length) return { days, perDay: eq.qty, unit: "frascos", drops, ml, qty: null, med: null, text: head + " (registre el tamaño del frasco que entrega)" };
+    const fit = list.find((m) => m.vol >= ml - 1e-9), med = fit || list[list.length - 1], n = fit ? 1 : Math.ceil(ml / med.vol - 1e-9);
+    return { days, perDay: eq.qty, unit: "frascos", drops, ml, qty: n, med, vol: med.vol, text: head + " → " + n + (n === 1 ? " frasco" : " frascos") + " de " + med.vol + " mL" };
+  }
   function suggestMed(form, mg) {
     const list = MEDS.filter((m) => m.form === form); if (!list.length) return null;
     const per = PER_MG[form];
@@ -2248,8 +2277,12 @@ const HBFua = (() => {
       const C = typeof Clin !== "undefined" ? Clin : {}, eqs = C.equivalents ? C.equivalents(pl.mg, pl.forms, pl.max) : [];
       const okForm = (k) => !C.precise || C.precise(eqs.find((e) => e.key === k));
       const form = pl.forms.find((k) => okForm(k) && MEDS.some((m) => m.form === k)) || pl.forms.find(okForm);
-      const s = form ? suggestMed(form, pl.mg) : null;
-      if (s) f.meds.push({ code: s.code, name: s.name, qty: s.qty, dx: dx1 });
+      const sup = form ? supply(eqs.find((e) => e.key === form), DIAS_SUPLE, extraOf(cfg)) : null;   // 30 días, 20 gotas = 1 mL
+      const s = sup && sup.med && sup.qty ? { code: sup.med.code, name: sup.med.name, qty: String(Math.min(sup.unit === "tabletas" ? TOPE.tab : TOPE[sup.med.kind] || 4, sup.qty)) } : form ? suggestMed(form, pl.mg) : null;
+      const en = ev.entrega;   // lo entregado en la atención manda sobre la sugerencia
+      if (en && en.qty) f.meds.push({ code: en.code || "", name: en.name || "", qty: String(en.qty), dx: dx1 });
+      else if (ev.entrega === null) { /* se registró que no se entregó hierro */ }
+      else if (s) f.meds.push({ code: s.code, name: s.name, qty: s.qty, dx: dx1 });
       else f.meds.push({ code: "", name: !form ? "" : form === "sfafTab" ? "SULFATO FERROSO + ACIDO FOLICO TAB" : form === "pmJarabe" ? "HIERRO POLIMALTOSADO JBE" : form === "pmTab" ? "HIERRO POLIMALTOSADO 100 mg TAB" : "", qty: "", dx: dx1, nota: form ? "" : "Ninguna presentación da una cantidad precisa para " + pl.mg + " mg: elija el producto y la cantidad." });
     }
     // Procedimientos y laboratorio
@@ -2364,7 +2397,7 @@ const HBFua = (() => {
   }
 
   const cieList = (kind) => (CIE[kind] || CIE.medicina).map((c) => [c, DX[c] || ""]);
-  return { cieList, MEDS, DX, SUB, PROC, RMCV, PROF, TOPE, CFG0, cfgOf, rmcv, splitName, egAt, imcOf, suggestMed, build, check, printHtml };
+  return { cieList, MEDS, DX, SUB, PROC, RMCV, PROF, TOPE, CFG0, cfgOf, rmcv, splitName, egAt, imcOf, suggestMed, supply, extraOf, GOTAS_POR_ML, DIAS_SUPLE, build, check, printHtml };
 })();
 </script>
 
@@ -2397,7 +2430,7 @@ const HBFua = (() => {
   const teleLabOf = (p, ev) => (["Telemonitoreo", "Teleconsulta", "Teleorientación"].includes(ev.type) ? String(p.events.filter((e) => e.type === ev.type && (e.date < ev.date || e === ev || e.id === ev.id)).length || 1) : "");
   const blankDraft = () => ({ i: null, date: C.today(), type: modType(typeof cur !== "undefined" && cur ? cur.modalidad : ""), lugar: modLugar(typeof cur !== "undefined" && cur ? cur.modalidad : ""), hemDias: "", consejHem: false, hb: "", weight: "", height: "", adherence: "", dx: "auto", orders: [], res: {}, resEval: false,
     adverse: [], ram: false, ramNote: "", ref: "", refDest: "", refReason: "", notes: "",
-    comorb: [], comorbTx: "", tol: "", medidas: [], medidasTxt: "", coord: [], consej: false, regHC: false, regHIS: false, nutri: "", dxOtros: [] });
+    comorb: [], comorbTx: "", tol: "", medidas: [], medidasTxt: "", coord: [], consej: false, regHC: false, regHIS: false, nutri: "", dxOtros: [], entCod: null, entCant: null });
   const blankNote = () => ({ date: C.today(), area: "Diagnóstico", kind: "Hallazgo", text: "" });
   function normalize(p) {
     const o = Object.assign(blankPatient(), p);
@@ -2714,6 +2747,131 @@ const HBFua = (() => {
     const withHb = p.events.filter((e) => e.hbAdj != null && !(e.date === p.hbDate && e.hb === obs)).sort(C.byDate), last = withHb.length ? withHb[withHb.length - 1] : null;
     return { p, pv, age, g, alt, obs, hbAdj, cls, pl, bmi, last };
   }
+  /* ===== Entrega de hierro: producto y cantidad entregados, días que cubre, próxima entrega y adherencia por entregas ===== */
+  const ENT_DIAS = 30, ENT_AVISO = 7, ENT_ADH = 75;
+  const entExtra = () => (typeof HBFua !== "undefined" && HBFua.extraOf ? HBFua.extraOf(Store.meta().fuaCfg || {}) : []);
+  const entKey = (m) => m.code || "local-" + m.form;
+  function entProducts(D) {   // productos del catálogo (y del establecimiento) de las presentaciones del plan, con su cantidad diaria
+    const pl = D.pl; if (!pl || !pl.mg || !(pl.forms || []).length || typeof HBFua === "undefined") return [];
+    const eqs = C.equivalents(pl.mg, pl.forms, pl.max), seen = new Set();
+    return HBFua.MEDS.concat(entExtra()).filter((m) => pl.forms.includes(m.form)).map((m) => ({ m, eq: eqs.find((e) => e.key === m.form) }))
+      .filter((x) => x.eq && x.eq.qty != null && !seen.has(entKey(x.m)) && seen.add(entKey(x.m)));
+  }
+  function entSuggest(D) {   // 30 días de la primera presentación precisa que tenga producto
+    const prods = entProducts(D); if (!prods.length) return null;
+    const ok = prods.filter((x) => C.precise(x.eq)); if (!ok.length) return null;   // sin presentación precisa no se sugiere entrega (F-05): la elige el médico
+    const pick = ok[0], sp = HBFua.supply(pick.eq, ENT_DIAS, entExtra());
+    return sp && sp.med ? { key: entKey(sp.med), qty: sp.qty, text: sp.text } : null;
+  }
+  // Cantidad diaria en la unidad del producto (mL de solución o jarabe, o tabletas) y días que cubre lo entregado
+  const perDayOf = (eq) => (/^gota/.test(eq.unit) ? eq.qty / HBFua.GOTAS_POR_ML : eq.qty);
+  function entCalc(D, key, qty, date) {
+    const x = entProducts(D).find((y) => entKey(y.m) === key), n = C.num(qty);
+    if (!x || !(n > 0)) return null;
+    const perDay = perDayOf(x.eq), total = n * (x.m.kind === "tab" ? 1 : x.m.vol), dias = perDay > 0 ? Math.floor(total / perDay + 1e-9) : 0;
+    return { code: x.m.code || "", name: x.m.name, form: x.m.form, vol: x.m.vol, kind: x.m.kind, qty: n, perDay: Math.round(perDay * 100) / 100, dias, hasta: C.addDays(date, dias) };
+  }
+  const entUnit = (e) => (e.kind === "tab" ? (e.qty === 1 ? "tableta" : "tabletas") : (e.qty === 1 ? "frasco" : "frascos") + " de " + e.vol + " mL");
+  const entTxt = (e) => (e ? e.qty + " " + entUnit(e) + " · alcanza " + e.dias + " días, hasta el " + fmtDate(e.hasta) : "No se entregó hierro");
+  function entList(p) { return (p.events || []).filter((e) => e.entrega && e.entrega.dias > 0).map((e) => Object.assign({ date: e.date }, e.entrega)).sort(C.byDate); }
+  // Proporción de días cubiertos (PDC) desde la primera entrega del esquema vigente hasta hoy, arrastrando sobrantes
+  function entAdh(p, today) {
+    const from = p.mode === "treatment" && C.parseDate(p.start) ? p.start : "";
+    const L = entList(p).filter((e) => !from || e.date >= from); if (!L.length) return null;
+    const t = today || C.today(), first = L[0].date, elapsed = C.daysBetween(first, t);
+    if (elapsed < ENT_DIAS) return { pct: null, elapsed, first, n: L.length };
+    let end = first, covered = 0;
+    L.forEach((e) => { const st = e.date > end ? e.date : end, en = C.addDays(st, e.dias), a = st, b = en < t ? en : t; if (b > a) covered += C.daysBetween(a, b); if (en > end) end = en; });
+    return { pct: Math.min(100, Math.round(covered / elapsed * 100)), elapsed, first, n: L.length, covered };
+  }
+  function entNext(p) {   // fin del hierro entregado, sumando lo que sobró de entregas anteriores
+    const L = entList(p); if (!L.length) return null;
+    let end = L[0].date; L.forEach((e) => { const st = e.date > end ? e.date : end; end = C.addDays(st, e.dias); });
+    return { hasta: end, date: L[L.length - 1].date, left: C.daysBetween(C.today(), end) };
+  }
+  function entCard(p, D) {
+    const L = entList(p), nx = entNext(p), ad = entAdh(p);
+    if (!L.length && !(D.pl && D.pl.mg)) return "";
+    return `<section class="card"><h2>Entregas de hierro</h2>
+      ${nx ? `<p>${nx.left >= 0 ? `El hierro entregado alcanza hasta el <b>${fmtDate(nx.hasta)}</b> (${nx.left === 0 ? "hoy" : "faltan " + nx.left + " días"}).` : `<b>Sin hierro desde el ${fmtDate(nx.hasta)}</b> (${-nx.left} días).`} Próxima entrega: ${fmtDate(C.addDays(nx.hasta, -2))} o antes.</p>` : `<p class="muted">Todavía no hay entregas registradas. Se registran en Atenciones › Entrega de hierro.</p>`}
+      ${ad ? (ad.pct == null ? `<p class="muted">Adherencia por entregas: se calcula desde los 30 días de la primera entrega (${fmtDate(ad.first)}).</p>`
+        : `<p>Adherencia por entregas: <b class="num">${ad.pct} %</b> <span class="muted">(${ad.covered} de ${ad.elapsed} días con hierro entregado desde el ${fmtDate(ad.first)})</span></p>${ad.pct < ENT_ADH ? `<div class="note warn">Menor de ${ENT_ADH} %: hay días sin hierro entre entregas. Converse con la familia y verifique el consumo.</div>` : ""}`) : ""}
+      ${L.length ? `<ul class="rowlist">${L.slice(-6).reverse().map((e) => `<li>${fmtDate(e.date)} · ${esc(e.name)}${e.code ? " (" + esc(e.code) + ")" : ""} · ${esc(entTxt(e))}</li>`).join("")}</ul>` : ""}
+    </section>`;
+  }
+  function entForm(d, D, date) {
+    const prods = entProducts(D); if (!prods.length) return "";
+    const sg = entSuggest(D), key = d.entCod == null ? (sg ? sg.key : "") : d.entCod, qty = d.entCant == null ? (sg ? sg.qty : "") : d.entCant;
+    const calc = key ? entCalc(D, key, qty, date) : null;
+    return `<h3>Entrega de hierro</h3>
+      <div class="grid">
+        <label class="field" for="e-entCod"><span>Producto entregado</span><select id="e-entCod" data-e="entCod"><option value="" ${key === "" ? "selected" : ""}>No se entregó hierro</option>${prods.map((x) => `<option value="${esc(entKey(x.m))}" ${entKey(x.m) === key ? "selected" : ""}>${esc(x.m.name)}${x.m.code ? " · " + esc(x.m.code) : ""}</option>`).join("")}</select></label>
+        <label class="field" for="e-entCant"><span>Cantidad (frascos o tabletas)</span><input type="number" inputmode="numeric" min="0" max="999" step="1" id="e-entCant" data-e="entCant" value="${esc(qty)}" ${key ? "" : "disabled"}></label>
+        <div class="field"><span>Alcanza para</span><output id="o-ent">${key ? (calc ? esc(calc.dias + " días, hasta el " + fmtDate(calc.hasta)) : "Indique la cantidad") : "—"}</output></div>
+      </div>
+      ${sg ? `<p class="muted">Sugerido para ${ENT_DIAS} días: ${esc(sg.text.replace(/^30 días: /, ""))}. Corrija si entregó otra cantidad.</p>` : ""}`;
+  }
+  function updateEnt() {
+    const o = $("o-ent"); if (!o || !cur) return;
+    const D = derive(cur), sg = entSuggest(D), key = draft.entCod == null ? (sg ? sg.key : "") : draft.entCod, qty = draft.entCant == null ? (sg ? sg.qty : "") : draft.entCant;
+    const c = key ? entCalc(D, key, qty, C.parseDate(draft.date) ? draft.date : C.today()) : null;
+    o.textContent = key ? (c ? c.dias + " días, hasta el " + fmtDate(c.hasta) : "Indique la cantidad") : "—";
+    const q = $("e-entCant"); if (q) q.disabled = !key;
+  }
+  /* ===== Respaldo automático semanal (APK): copia completa en el teléfono, sin internet ===== */
+  const AB_DIAS = 7, AB = () => window.AndroidBridge;
+  const autoBakAvail = () => !!(AB() && typeof AB().autoBackup === "function");
+  const autoBakOn = () => { const a = Store.meta().autoBak; return !(a && a.off); };
+  let autoBakBusy = false;
+  async function autoBak(force) {
+    if (!autoBakAvail() || autoBakBusy || (!force && !autoBakOn())) return;
+    const a = Store.meta().autoBak || {}, t = C.today();
+    if (!force && a.date && C.daysBetween(a.date, t) < AB_DIAS) return;
+    if (!Store.list().some((p) => !p.example)) { if (force) toast("No hay pacientes que respaldar."); return; }
+    autoBakBusy = true;
+    try {
+      const exp = await backupData("completo"), name = "HB_respaldo_auto_" + C.prof().id + "_" + t + ".json";
+      const path = AB().autoBackup(name, JSON.stringify(exp));
+      if (path) { Store.setMeta("autoBak", Object.assign({}, a, { date: t, path: String(path) })); if (force || route === "ajustes") render(false); toast("Copia de respaldo guardada en " + path + "."); }
+      else if (force) toast("No se pudo guardar la copia automática.");
+    } catch (e) { if (force) toast("No se pudo guardar la copia automática."); }
+    autoBakBusy = false;
+  }
+  /* ===== Gráfico de la Hb del paciente: todas sus Hb ajustadas por altitud y el límite de anemia de cada fecha ===== */
+  function hbPoints(p) {
+    const pts = [], add = (hb, date, src) => { const v = C.num(hb); if (v == null || !C.parseDate(date)) return; if (!pts.some((x) => x.date === date && x.hb === v)) pts.push({ hb: v, date, src }); };
+    add(p.hb, p.hbDate, "primera");
+    (p.events || []).forEach((e) => add(e.hb, C.parseDate(e.hbFecha) ? e.hbFecha : e.date, "atención"));
+    add(p.hbUlt, p.hbUltFecha, "ficha");
+    const alt = C.num(p.altitude);
+    return pts.sort(C.byDate).map((x) => {
+      const pv = C.viewAt(p, x.date), age = C.ageAt(p.dob, x.date), g = C.groupOf(age, pv), adj = C.hbAdjusted(x.hb, alt);
+      let cut = null;   // menor Hb ajustada que ya no clasifica como anemia en esa fecha (se busca con la misma función de clasificación)
+      if (g) for (let k = 50; k <= 170; k++) { if (C.classify(g, age, pv, k / 10).status !== "anemia") { cut = k / 10; break; } }
+      return Object.assign(x, { adj, cut, anemia: adj != null && cut != null && adj < cut });
+    }).filter((x) => x.adj != null);
+  }
+  function hbChart(p, print) {
+    const P = hbPoints(p); if (!P.length) return "";
+    const W = 340, H = 170, L = 34, R = 12, T = 18, B = 30;
+    const ys = P.map((x) => x.adj).concat(P.map((x) => x.cut).filter((v) => v != null));
+    const y0 = Math.floor(Math.min(...ys) - 1), y1 = Math.ceil(Math.max(...ys) + 1);
+    const t = (d) => Date.parse(d) / 864e5, ta = t(P[0].date), tb = t(P[P.length - 1].date), span = tb - ta || 1;
+    const X = (d) => (P.length === 1 ? (L + W - R) / 2 : L + (t(d) - ta) / span * (W - L - R)), Y = (v) => T + (y1 - v) / (y1 - y0) * (H - T - B);
+    const col = print ? { ln: "#333", ax: "#999", gr: "#ddd", cut: "#b45309", an: "#b91c1c", ok: "#15803d", tx: "#333" } : { ln: "var(--accent)", ax: "var(--muted)", gr: "var(--line)", cut: "var(--mod)", an: "var(--sev, #b91c1c)", ok: "var(--ok, #15803d)", tx: "var(--ink)" };
+    const ticks = []; for (let v = Math.ceil(y0); v <= y1; v += y1 - y0 > 8 ? 2 : 1) ticks.push(v);
+    const cutPts = P.filter((x) => x.cut != null);
+    const cutPath = cutPts.map((x, i) => (i ? "H" + X(x.date).toFixed(1) + "V" : "M" + (P.length === 1 ? L : X(x.date)).toFixed(1) + " ") + Y(x.cut).toFixed(1)).join("") + (cutPts.length ? "H" + (P.length === 1 ? W - R : X(cutPts[cutPts.length - 1].date)).toFixed(1) : "");
+    const line = P.map((x, i) => (i ? "L" : "M") + X(x.date).toFixed(1) + " " + Y(x.adj).toFixed(1)).join("");
+    const dd = (d) => d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(2, 4);
+    return `<figure class="hbchart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolución de la Hb ajustada: ${P.map((x) => C.f1(x.adj) + " g/dL el " + dd(x.date)).join(", ")}">
+      ${ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col.gr}" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="${col.ax}">${v}</text>`).join("")}
+      ${cutPts.length ? `<path d="${cutPath}" fill="none" stroke="${col.cut}" stroke-width="1.5" stroke-dasharray="5 4"/>` : ""}
+      ${P.length > 1 ? `<path d="${line}" fill="none" stroke="${col.ln}" stroke-width="2"/>` : ""}
+      ${P.map((x) => `<circle cx="${X(x.date)}" cy="${Y(x.adj)}" r="4.5" fill="${x.anemia ? col.an : col.ok}" stroke="#fff" stroke-width="1.5"/><text x="${X(x.date)}" y="${Y(x.adj) - 8}" text-anchor="middle" font-size="10.5" font-weight="600" fill="${col.tx}">${C.f1(x.adj)}</text>`).join("")}
+      <text x="${L}" y="${H - 8}" font-size="10" fill="${col.ax}">${dd(P[0].date)}</text>${P.length > 1 ? `<text x="${W - R}" y="${H - 8}" text-anchor="end" font-size="10" fill="${col.ax}">${dd(P[P.length - 1].date)}</text>` : ""}
+    </svg><figcaption>Hb ajustada por altitud (g/dL). Punto rojo: anemia; verde: sin anemia. Línea discontinua: límite de anemia para la edad o la gestación de cada fecha.</figcaption></figure>`;
+  }
   // Primera Hb (diagnóstico) y última Hb, cada una clasificada con la edad, la gestación y la altitud de su fecha
   function hbCls(p, hbStr, date) {
     const hb = C.num(hbStr); if (hb == null) return null;
@@ -2827,9 +2985,13 @@ const HBFua = (() => {
     const list = allPeriods();
     return list.find((x) => x.key === repYm) || list[0] || currentPeriod();
   }
+  // Clave de prueba gratuita: la que cubre 7 días o menos desde que se colocó (el vencimiento va firmado en la clave)
+  const DEMO_DIAS = 7;
+  const isDemo = (L) => !!(L && C.parseDate(L.date) && C.parseDate(L.expires) && C.daysBetween(L.date, L.expires) < DEMO_DIAS);
   function licenseNote() {
     const L = license(); if (!L || !L.activated || !C.parseDate(L.expires)) return "";
     const d = C.daysBetween(L.today || C.today(), L.expires);
+    if (isDemo(L)) return `<div class="note"><b>Prueba gratuita: ${d <= 0 ? "último día" : "quedan " + (d + 1) + " días, contando hoy"}</b> (hasta el ${fmtShort(L.expires)}). Tiene la app completa. Para seguir usándola, solicite la clave de 40 días; los pacientes que registre se conservan.</div>`;
     return d <= 5 ? `<div class="note warn"><b>Su clave de activación vence el ${fmtShort(L.expires)}</b> (${d <= 0 ? "hoy" : d === 1 ? "queda 1 día" : "quedan " + d + " días"}). Solicite una clave nueva para este teléfono; sus pacientes se conservan.</div>` : "";
   }
   const meter = (v, goal) => `<div class="meter" role="img" aria-label="${v} de ${goal}"><i style="width:${goal ? Math.min(100, v / goal * 100) : 0}%"></i></div>`;
@@ -2885,6 +3047,11 @@ const HBFua = (() => {
       <div class="cols4">
         ${secondPend}
         ${pend("Control de Hb en estos 7 días", PD.hb, (x) => `<li>${openBtn(x.p)} · ${fmtDate(x.date)}</li>`, "Sin controles próximos o vencidos.")}
+        ${(() => { const act = list.filter((p) => !p.example && !(p.mode === "treatment" && C.continuity(p, t).complete));
+          const EN = act.map((p) => ({ p, nx: entNext(p) })).filter((x) => x.nx && x.nx.left <= ENT_AVISO && x.nx.left >= -60).sort((a, b) => a.nx.left - b.nx.left);
+          const AD = act.map((p) => ({ p, a: entAdh(p, t) })).filter((x) => x.a && x.a.pct != null && x.a.pct < ENT_ADH).sort((a, b) => a.a.pct - b.a.pct);
+          return pend("Hierro que se acaba en 7 días o ya se acabó", EN, (x) => `<li>${openBtn(x.p)} · ${x.nx.left > 0 ? "alcanza hasta el " + fmtDate(x.nx.hasta) + " (" + x.nx.left + " días)" : x.nx.left === 0 ? "se acaba hoy" : "sin hierro desde el " + fmtDate(x.nx.hasta) + " (" + -x.nx.left + " días)"}</li>`, "Nadie se queda sin hierro esta semana.")
+            + pend("Adherencia por entregas menor de " + ENT_ADH + " %", AD, (x) => `<li>${openBtn(x.p)} · ${x.a.pct} % (${x.a.covered} de ${x.a.elapsed} días con hierro)</li>`, "Sin pacientes con entregas irregulares."); })()}
         ${pend("Sin respuesta al tratamiento", PD.falla, (x) => `<li>${openBtn(x.p)} · ${x.delta > 0 ? "+" : ""}${C.f1(x.delta)} g/dL el ${fmtDate(x.date)}, sin otras pruebas solicitadas</li>`, "Ningún caso sin estudiar.")}
         ${pend("Resultados de laboratorio por interpretar", PD.res, (x) => `<li>${openBtn(x.p)} · solicitados hace ${x.d} ${x.d === 1 ? "día" : "días"}</li>`, "Sin resultados pendientes.")}
       </div>
@@ -2903,6 +3070,9 @@ const HBFua = (() => {
         ${f("Lote del FUA (primer bloque del número)", "lote")}${f("Siguiente correlativo", "next", { mode: "numeric" })}
         ${f("Código UPS", "ups", { mode: "numeric" })}${f("Etnia por defecto", "etnia")}${f("TDI para DNI", "tdi", { mode: "numeric" })}${f("Código del asegurado SIS: DIRESA / otros", "sisDisa", { mode: "numeric" })}
         ${fuaKind() === "nutricion" ? "" : `<label class="field"><span>Medicina</span>${sel("", 'data-fc="sub"', c.sub, [["99214", "99214 · Medicina general"], ["99215", "99215 · Medicina especializada"]])}</label>`}</div>
+      <h3>Frascos que entrega el establecimiento</h3>
+      <div class="grid">${f("Polimaltosado férrico jarabe (10 mg/mL): tamaño del frasco en mL", "frasPm", { mode: "decimal", ph: "Ej.: 120" })}${f("Código SISMED de ese frasco (si lo tiene)", "frasPmCod", { mode: "numeric" })}</div>
+      <p class="muted">El catálogo SISMED de la app no trae el tamaño del frasco de jarabe de polimaltosado. Con este dato, la app calcula los frascos para 30 días, la entrega y el FUA.</p>
       <h3>Responsable de la atención</h3>
       <div class="grid">${f("DNI", "dni", { mode: "numeric" })}${f("Nombres y apellidos", "nombre")}${f("N° de colegiatura", "coleg", { mode: "numeric" })}
         <label class="field"><span>Profesión</span>${sel("", 'data-fc="prof"', c.prof, HBFua.PROF.map(([k, t]) => [k, k + ". " + t]))}</label>${f("Especialidad", "esp")}${f("N° RNE", "rne", { mode: "numeric" })}${f("Egresado", "egresado")}</div>
@@ -3207,11 +3377,15 @@ const HBFua = (() => {
     ${C.prof().noFua ? "" : fuaCfgCard()}
     ${securityCard()}
     <p class="muted" style="padding:0 4px">${esc(C.prof().sub)}. Base normativa: NTS N.° 213-MINSA/DGIESP-2024 (RM 251-2024 y RM 429-2024) y Manual HIS de anemia 2024.</p>
-    ${L ? `<section class="card"><h2>Activación</h2><p>Clave colocada el <b>${fmtShort(L.date)}</b>, vigente hasta el <b>${fmtShort(L.expires)}</b>.</p>
-      <p class="muted">Código del equipo: <span class="code">${esc(L.code)}</span>. Cada clave dura 40 días; al vencer, la app pide una nueva para este teléfono.</p>
+    ${L ? `<section class="card"><h2>Activación</h2><p>${isDemo(L) ? "<b>Prueba gratuita de 7 días.</b> " : ""}Clave colocada el <b>${fmtShort(L.date)}</b>, vigente hasta el <b>${fmtShort(L.expires)}</b>.</p>
+      <p class="muted">Código del equipo: <span class="code">${esc(L.code)}</span>. ${isDemo(L) ? "Para seguir después de la prueba, solicite la clave de 40 días con este código; los pacientes se conservan." : "Cada clave dura 40 días; al vencer, la app pide una nueva para este teléfono."}</p>
       ${(L.history || []).length > 1 ? `<ul class="rowlist">${L.history.map((h, n) => `<li>Clave ${n + 1}: colocada el ${fmtShort(h.date)}, vigente hasta el ${fmtShort(h.expires)}</li>`).join("")}</ul>` : ""}</section>` : ""}
     <section class="card"><h2>Respaldo</h2>
-      <div class="actions"><button class="btn" data-act="backup">Respaldo completo (pacientes, configuración y fotos)</button><button class="btn" data-act="restore">Restaurar respaldo</button></div></section>`;
+      <div class="actions"><button class="btn" data-act="backup">Respaldo completo (pacientes, configuración y fotos)</button><button class="btn" data-act="restore">Restaurar respaldo</button></div>
+      ${autoBakAvail() ? `<h3>Respaldo automático semanal</h3>
+        <div class="checks"><label class="check" for="ab-on"><input type="checkbox" id="ab-on" data-ab="1" ${autoBakOn() ? "checked" : ""}>Guardar sola una copia completa cada 7 días en el teléfono</label></div>
+        <p class="muted">${m.autoBak && m.autoBak.date ? `Última copia: <b>${fmtDate(m.autoBak.date)}</b>${m.autoBak.path ? " en " + esc(m.autoBak.path) : ""}. ` : "Todavía no se guardó ninguna copia automática. "}Se conservan las 4 más recientes. Las copias tienen datos de pacientes: mantenga el teléfono con bloqueo de pantalla.</p>
+        <div class="actions"><button class="btn" data-act="ab-now">Guardar una copia ahora</button></div>` : ""}</section>`;
   }
 
   /* ================= Paciente ================= */
@@ -3380,6 +3554,7 @@ const HBFua = (() => {
         ${inp("hbUltFecha", "Fecha de la última Hb", `type="date" max="${C.today()}"`)}
         <div class="field"><span>Clasificación de la última Hb</span><output id="o-hbucls">${lastHbHtml(p)}</output></div>
       </div>
+      <div id="o-hbchart">${hbChart(p)}</div>
       <div class="grid">
         <div class="field"><span>Modalidad</span>${modeSeg("fi")}</div>
         ${inp("start", "Fecha de inicio del esquema", 'type="date"')}
@@ -3387,6 +3562,7 @@ const HBFua = (() => {
       <label class="field" for="f-notes"><span>Observaciones</span><textarea id="f-notes" data-k="notes">${esc(p.notes)}</textarea></label>
     </section>
     ${p.example ? "" : contCard(p)}
+    ${p.example ? "" : entCard(p, D)}
     ${p.example ? "" : linkCard(D)}
     <div class="actions">
       <button class="btn primary" data-act="ptab" data-to="atenciones">Registrar atención →</button>
@@ -3417,7 +3593,9 @@ const HBFua = (() => {
         <p class="muted">Dosis calculada: <b class="num">${C.f1(pl.mg)} mg</b> de hierro elemental al día${pl.max ? " (máximo " + pl.max + " mg)" : ""}. La cantidad administrable se muestra aparte, con su diferencia.</p>
         <ul class="eqlist">${eq.map((e) => `<li class="eq-${e.tone}"><div class="eq-name">${esc(e.name)}<small class="muted">${esc(e.conc)}</small></div>
           <div class="eq-qty num">${e.qty != null ? `<b>${e.qty} ${esc(e.unit)}</b> = ${C.f1(e.mg)} mg <span class="eq-diff">${e.diffPct === 0 ? "exacta" : (e.diffPct > 0 ? "+" : "") + e.diffPct + "\u00a0%"}</span>` : "<b>Sin cantidad exacta</b>"}</div>
+          ${(() => { const sp = typeof HBFua !== "undefined" && HBFua.supply ? HBFua.supply(e, ENT_DIAS, entExtra()) : null; return sp ? `<div class="eq-month num">${esc(sp.text)}</div>` : ""; })()}
           ${e.warn ? `<p class="eq-note">${e.tone === "warn" ? "⚠ " : ""}${esc(e.warn)}</p>` : ""}</li>`).join("")}</ul>
+        <p class="muted">Cantidad para entregar: 30 días de suplementación; 20 gotas = 1 mL.</p>
         <p class="muted">Confirme la concentración impresa en el producto antes de indicar. Con diferencia mayor de ${C.EQ_WARN_PCT} % o sin cantidad exacta, la presentación no se sugiere sola en el FUA.</p>` : ""}`;
   }
   function resSummary(e, D) {
@@ -3740,6 +3918,7 @@ const HBFua = (() => {
         <label class="field" for="e-medidasTxt"><span>Detalle de la medida</span><input id="e-medidasTxt" data-e="medidasTxt" value="${esc(d.medidasTxt)}" autocomplete="off"></label>
         <div class="checks"><label class="check" for="e-ram"><input type="checkbox" id="e-ram" data-e="ram" ${d.ram ? "checked" : ""}>Se notificó la sospecha de reacción adversa en el formato de farmacovigilancia</label></div>
         ${d.ram ? `<label class="field" for="e-ramNote"><span>Detalle de la notificación (producto, reacción, n.° de formato)</span><input id="e-ramNote" data-e="ramNote" value="${esc(d.ramNote)}" autocomplete="off"></label>` : ""}` : ""}
+      ${entForm(d, D, C.parseDate(d.date) ? d.date : C.today())}
       <div class="grid"><label class="field" for="e-adherence"><span>Adherencia (% de dosis consumidas en el mes)</span><input type="number" inputmode="numeric" step="1" min="0" max="100" id="e-adherence" data-e="adherence" value="${esc(d.adherence)}"><small>Adecuada: 75 % o más.</small></label></div>
       <details data-d="comorb" ${dOpen.comorb || d.comorb.length ? "open" : ""}><summary>Comorbilidades asociadas</summary><div class="inner">
         ${arrChecks("comorb", C.COMORB, d.comorb)}
@@ -4039,6 +4218,8 @@ const HBFua = (() => {
         ${row("Primera Hb (diagnóstico)", p.hb ? p.hb + " g/dL" + (p.hbDate ? " el " + fmtDate(p.hbDate) : "") + (D.hbAdj != null ? " · ajustada " + C.f1(D.hbAdj) + " g/dL" : "") + (D.cls && D.cls.label ? " · " + D.cls.label : "") : "")}
         ${(() => { const L = lastHb(p); return L ? row("Última Hb", C.f1(L.hb) + " g/dL el " + fmtDate(L.date) + (L.adj != null ? " · ajustada " + C.f1(L.adj) + " g/dL" : "") + (L.cls ? " · " + L.cls.label : "")) : ""; })()}
         ${row("Modalidad", p.mode === "prevention" ? "Suplementación preventiva" : "Tratamiento")}${row("Inicio del esquema", p.start ? fmtDate(p.start) : "")}</table>
+      ${hbPoints(p).length > 1 ? `<h2>Evolución de la hemoglobina</h2><div style="max-width:120mm">${hbChart(p, true)}</div>` : ""}
+      ${(() => { const L = entList(p), ad = entAdh(p); return L.length ? `<h2>Entregas de hierro</h2><table>${L.map((x) => row(fmtDate(x.date), x.name + (x.code ? " (" + x.code + ")" : "") + " · " + entTxt(x))).join("")}${ad && ad.pct != null ? row("Adherencia por entregas", ad.pct + " % (" + ad.covered + " de " + ad.elapsed + " días con hierro)") : ""}</table>` : ""; })()}
       <h2>Evaluación</h2><table>${row("Clasificación", D.cls && D.cls.label)}${row("Esquema", D.pl && D.pl.title)}${row("Grupo", C.GROUPS[D.g] || "")}</table>
       <h2>Atenciones (${evs.length})</h2>
       ${evs.length ? `<table class="ev"><thead><tr><th>Fecha</th><th>Tipo</th><th>Hb / ajustada</th><th>Dx</th><th>Exámenes y resultados</th><th>Notas</th></tr></thead><tbody>${evs.map((x) => `<tr><td>${e(fmtDate(x.date))}</td><td>${e(x.type)}${x.lugar ? " (" + e(x.lugar) + ")" : ""}</td>
@@ -4183,11 +4364,35 @@ const HBFua = (() => {
         <thead><tr><th>Fecha</th><th>Atención</th><th>Paciente</th><th>Grupo</th><th>Diagnóstico</th></tr></thead>
         <tbody>${R.nominal.map((x) => `<tr><td class="num">${fmtDate(x.date)}</td><td>${esc(x.type)}</td><td>${x.id && Store.get(x.id) ? openBtn(Store.get(x.id)) : esc(x.name)}${x.dni ? "<br><small>DNI " + esc(x.dni) + "</small>" : ""}</td><td>${esc(C.GROUPS[x.g] || "—")}${x.tgt ? "" : '<br><small class="muted">fuera de la población objetivo</small>'}</td><td>${esc(x.dx || x.cls || "—")}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">Sin registros en el periodo.</td></tr>'}</tbody></table></div></details>
     </section>
+    ${consumoCard(pp)}
     <div class="actions">
       <button class="btn primary" data-act="copy-report">Copiar informe</button>
       <button class="btn" data-act="dl-report">Descargar informe (.txt)</button>
       <button class="btn" data-act="dl-csv">Descargar atenciones del periodo (.csv)</button>
     </div>`;
+  }
+  // Consumo de hierro del periodo: lo entregado en las atenciones, por código SISMED
+  function consumoOf(pp) {
+    const by = {};
+    Store.list().filter((p) => !p.example).forEach((p) => (p.events || []).forEach((e) => {
+      const en = e.entrega; if (!en || !(en.qty > 0) || e.date < pp.from || e.date > pp.to) return;
+      const k = en.code || en.name, r = by[k] || (by[k] = { code: en.code || "", name: en.name, unit: en.kind === "tab" ? "tabletas" : "frascos", qty: 0, pts: new Set(), n: 0 });
+      r.qty += en.qty; r.n += 1; r.pts.add(p.id);
+    }));
+    return Object.values(by).sort((a, b) => (a.code || "zz").localeCompare(b.code || "zz"));
+  }
+  function consumoTxt(pp) {
+    const R = consumoOf(pp);
+    return "Consumo de hierro · " + perLabel(pp) + "\n" + (R.length ? R.map((r) => (r.code || "sin código") + "\t" + r.name + "\t" + r.qty + " " + (r.qty === 1 ? r.unit.replace(/s$/, "") : r.unit) + "\t" + r.pts.size + " pacientes").join("\n") : "Sin entregas registradas en el periodo.");
+  }
+  function consumoCard(pp) {
+    const R = consumoOf(pp);
+    return `<section class="card"><h2>Consumo de hierro del periodo</h2>
+      <p class="muted">Lo entregado en las atenciones del ${fmtDate(pp.from)} al ${fmtDate(pp.to)}, por código SISMED. Sirve para el pedido a farmacia o almacén.</p>
+      ${R.length ? `<div class="tablewrap"><table><thead><tr><th>Código</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Pacientes</th></tr></thead>
+        <tbody>${R.map((r) => `<tr><td class="num">${esc(r.code || "—")}</td><td>${esc(r.name)}</td><td class="num">${r.qty} ${esc(r.qty === 1 ? r.unit.replace(/s$/, "") : r.unit)}</td><td class="num">${r.pts.size}</td></tr>`).join("")}</tbody></table></div>
+        <div class="actions"><button class="btn" data-act="copy-consumo">Copiar consumo</button></div>` : `<p class="muted">Sin entregas registradas en el periodo. Se registran en Atenciones › Entrega de hierro.</p>`}
+    </section>`;
   }
   const reportTxt = () => { const pp = reportPeriod(); return C.reportText(C.monthReport(Store.list(), pp), Object.assign(goals(), { sesiones: sesionesIn(pp) }), Store.getNotes(pp.key), perLabel(pp), fmtDate); };
   const repFile = (ext) => { const pp = reportPeriod(); return C.prof().name.toLowerCase().replace(/\s+/g, "_") + "_periodo" + (pp.n || 1) + "_" + pp.from + "." + ext; };
@@ -4246,6 +4451,7 @@ const HBFua = (() => {
     set("o-age", C.ageLabel(D.age)); set("o-bmi", D.bmi ? C.f1(D.bmi) : "—"); set("o-hbadj", D.hbAdj == null ? "—" : C.f1(D.hbAdj) + " g/dL"); set("o-gest", gestNow(D));
     const h1 = $("o-hb1cls"); if (h1) h1.innerHTML = clsHtml(C.num(cur.hb) != null ? { cls: D.cls, adj: D.hbAdj } : null);
     const hu = $("o-hbucls"); if (hu) hu.innerHTML = lastHbHtml(cur);
+    const hc = $("o-hbchart"); if (hc) hc.innerHTML = hbChart(cur);
   }
   function setRoute(r, push) {
     const next = ROUTES.includes(r) ? r : "inicio";
@@ -4366,6 +4572,8 @@ const HBFua = (() => {
       comorb: d.comorb.slice(), comorbTx: (d.comorbTx || "").trim(), tol: d.adverse.length ? "efectos" : d.tol, medidas: d.tol === "efectos" || d.adverse.length ? d.medidas.slice() : [],
       medidasTxt: d.tol === "efectos" || d.adverse.length ? (d.medidasTxt || "").trim() : "", coord: d.coord.slice(), consej: !!d.consej, regHC: !!d.regHC, regHIS: !!d.regHIS, nutri: d.nutri || "",
       lugar: d.type === C.mainType() ? d.lugar || "intramural" : "", hemDias: d.type === "Consulta nutricional" && d.hemDias !== "" && d.hemDias != null ? +d.hemDias : "", consejHem: d.type === "Consulta nutricional" && !!d.consejHem, visitWhy: d.type === "Visita domiciliaria" ? d.visitWhy || "seguimiento" : "" };
+    { const sg = entSuggest(D), key = d.entCod == null ? (sg ? sg.key : null) : d.entCod, qty = d.entCant == null ? (sg ? sg.qty : null) : d.entCant;
+      ev.entrega = key === "" ? null : key ? entCalc(D, key, qty, date) || undefined : undefined; if (ev.entrega === undefined) delete ev.entrega; }
     if (C.hasRes(ev.res)) { const LE = C.labEval(ev.res, Store.meta().labRefs || {}, labCtx(p, date, hb)); ev.labDx = LE.dx.map((x) => x.name + " (" + x.level + ")"); ev.labRefer = LE.refer; if (LE.refer && ev.ref !== "Referencia") setTimeout(() => toast("Los resultados sugieren referir al paciente: registre la referencia."), 2800); }
     ev.dxOtros = (d.dxOtros || []).filter((o) => o && o.code).map((o) => ({ code: o.code, desc: o.desc, type: HBHisCat.isProc(o.code) ? "D" : o.type || "D", lab: String(o.lab || "").trim() }));
     if (d.i != null && p.events[d.i].fua) ev.fua = fuaRefresh(clone(p.events[d.i].fua), ev);
@@ -4385,7 +4593,8 @@ const HBFua = (() => {
     return { i, date: e.date, type: e.type, hb: s(e.hb), weight: s(e.weight), height: s(e.height), adherence: s(e.adherence), dx: e.dx || "none", orders: (e.orders || []).slice(), res: Object.assign({}, e.res || {}),
       resEval: !!e.resEval, adverse: (e.adverse || []).slice(), ram: !!e.ram, ramNote: e.ramNote || "", ref: e.ref || "", refDest: e.refDest || "", refReason: e.refReason || "", notes: e.notes || "",
       comorb: (e.comorb || []).slice(), comorbTx: e.comorbTx || "", tol: (e.adverse || []).length ? "efectos" : e.tol || "", medidas: (e.medidas || []).slice(), medidasTxt: e.medidasTxt || "",
-      coord: (e.coord || []).slice(), consej: !!e.consej, regHC: !!e.regHC, regHIS: !!e.regHIS, nutri: e.nutri || "", lugar: e.lugar || "", visitWhy: e.visitWhy || "", hemDias: e.hemDias == null ? "" : e.hemDias, consejHem: !!e.consejHem, dxOtros: clone(e.dxOtros || []), hbFecha: e.hbFecha || "" };
+      coord: (e.coord || []).slice(), consej: !!e.consej, regHC: !!e.regHC, regHIS: !!e.regHIS, nutri: e.nutri || "", lugar: e.lugar || "", visitWhy: e.visitWhy || "", hemDias: e.hemDias == null ? "" : e.hemDias, consejHem: !!e.consejHem, dxOtros: clone(e.dxOtros || []), hbFecha: e.hbFecha || "",
+      entCod: e.entrega === null ? "" : e.entrega ? e.entrega.code || "local-" + e.entrega.form : null, entCant: e.entrega ? String(e.entrega.qty) : null };
   }
   function editEvent(i) { const d = draftFromEvent(i); if (!d) return; draft = d; render(false); window.scrollTo(0, $("summary").offsetTop); }
 
@@ -4520,9 +4729,9 @@ const HBFua = (() => {
         const L = license() || {};
         el.innerHTML = `<div class="lockbox" role="dialog" aria-modal="true" aria-labelledby="lock-t">
           <div class="lockmark" aria-hidden="true">Hb</div>
-          <h2 id="lock-t">${L.expired ? "Su clave venció" : "Activar " + esc(C.prof().name)}</h2>
-          ${L.expired ? `<p>La clave venció el <b>${esc(fmtShort(L.expires))}</b>. Sus pacientes siguen guardados en este teléfono.</p>` : ""}
-          <p class="muted">Envíe este código al Dr. Ángel Calle para recibir ${L.expired ? "una clave nueva" : "su clave de activación"}. La clave sirve solo para este teléfono y dura 40 días.</p>
+          <h2 id="lock-t">${L.expired ? (isDemo(L) ? "Terminó su prueba gratuita" : "Su clave venció") : "Activar " + esc(C.prof().name)}</h2>
+          ${L.expired ? `<p>${isDemo(L) ? "La prueba gratuita de 7 días terminó" : "La clave venció"} el <b>${esc(fmtShort(L.expires))}</b>. Sus pacientes siguen guardados en este teléfono.</p>` : ""}
+          <p class="muted">Envíe este código al Dr. Ángel Calle para recibir ${L.expired ? (isDemo(L) ? "la clave de 40 días" : "una clave nueva") : "su clave: una prueba gratuita de 7 días o la clave de 40 días"}. La clave sirve solo para este teléfono.</p>
           <div class="devcode" aria-label="Código del equipo">${esc(L.code || "—")}</div>
           <div class="actions"><button class="btn" data-lk-act="copy-code">Copiar código</button></div>
           <label class="field" for="lk-key" style="width:100%;text-align:left"><span>Clave de activación</span><textarea id="lk-key" rows="4" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea></label>
@@ -4600,7 +4809,7 @@ const HBFua = (() => {
         msg = "Verificando la clave…"; draw(); { const t = $("lk-key"); if (t) t.value = key; }
         Promise.resolve().then(() => B.activate(key)).then((s) => { try { return JSON.parse(s); } catch (err) { return { ok: false, error: "No se pudo verificar la clave." }; } }, () => ({ ok: false, error: "No se pudo verificar la clave." })).then((r) => {
         if (r && r.ok) {
-          toast("App activada hasta el " + fmtShort(r.expires) + ".");
+          toast((C.parseDate(r.date) && C.parseDate(r.expires) && C.daysBetween(r.date, r.expires) < DEMO_DIAS ? "Prueba gratuita activada hasta el " : "App activada hasta el ") + fmtShort(r.expires) + ".");
           const f = onDone; onDone = null; mode = "";
           if (f) f(); else { $("lock").hidden = true; $("lock").innerHTML = ""; document.querySelector("main").inert = false; render(false); }
         }
@@ -4670,7 +4879,7 @@ const HBFua = (() => {
     if (ds.q) { q = el.value; listLimit = 40; $("q-res").innerHTML = resultsHtml(ds.q === "full" ? listLimit : 6, ds.q === "full"); }
     else if (ds.lk) { lk[ds.lk] = el.value; $("lk-res").innerHTML = linkResultsHtml(); }
     else if (ds.k && cur) { if (ds.k === "dni") el.value = el.value.replace(/\D/g, "").slice(0, 8); setP(ds.k, el.value); refresh(); }
-    else if (ds.e) { draft[ds.e] = el.value; }
+    else if (ds.e) { draft[ds.e] = el.value; if (ds.e === "entCant" || ds.e === "date") updateEnt(); }
     else if (ds.res) { draft.res[ds.res] = el.value; updateLab(); }
     else if (ds.n) { noteDraft[ds.n] = el.value; }
     else if (ds.fu && fuaD) { fuaSet(ds.fu, el.value); updateFuaCheck(); }
@@ -4690,6 +4899,7 @@ const HBFua = (() => {
     if (ds.scan && el.files && el.files[0]) { scanDni(ds.scan, el.files[0]); el.value = ""; return; }
     if (ds.fuMed != null && fuaD) { const M = HBFua.MEDS.find((x) => x.code === el.value), m = fuaD.meds[+ds.fuMed]; if (M) { m.code = M.code; m.name = M.name; } else { m.code = ""; m.name = ""; } render(true); return; }
     if (ds.fu && fuaD && choice) { fuaSet(ds.fu, el.type === "checkbox" ? el.checked : el.value); if (ds.fu === "destino" || ds.fu === "prest") render(true); else updateFuaCheck(); return; }
+    if (ds.ab) { const a = Object.assign({}, Store.meta().autoBak || {}); a.off = !el.checked; Store.setMeta("autoBak", a); toast(el.checked ? "Respaldo automático semanal activado." : "Respaldo automático semanal desactivado."); return; }
     if (ds.fc && choice) { const c = Object.assign({}, Store.meta().fuaCfg || {}); c[ds.fc] = el.value; Store.setMeta("fuaCfg", c); return; }
     if (ds.k && cur) {
       if (ds.k === "hb" || ds.k === "hbDate" || ds.k === "hbUlt" || ds.k === "hbUltFecha") { setP(ds.k, el.value); refresh(); setTimeout(() => syncFicha("hb"), 0); }
@@ -4701,6 +4911,7 @@ const HBFua = (() => {
     } else if (ds.e) {
       if (el.type === "checkbox") draft[ds.e] = el.checked; else if (choice) draft[ds.e] = el.value;
       if (ds.e === "tol" || ds.e === "ram" || ds.e === "type") render(true);
+      if (ds.e === "entCod") { if (draft.entCant == null) { const sg = entSuggest(derive(cur)); draft.entCant = sg && sg.key === el.value ? sg.qty : draft.entCant; } updateEnt(); }
     } else if (ds.frotis) {
       const a = draft.res.frotisHall || []; draft.res.frotisHall = el.checked ? a.concat(ds.frotis) : a.filter((x) => x !== ds.frotis); updateLab();
     } else if (ds.arr) {
@@ -4785,6 +4996,8 @@ const HBFua = (() => {
     }
     else if (a === "del-note") { Store.delNote(reportPeriod().key, b.dataset.id); render(false); }
     else if (a === "copy-report") copyText(reportTxt(), "Informe copiado.", "Informe del periodo");
+    else if (a === "ab-now") autoBak(true);
+    else if (a === "copy-consumo") textBox("Consumo de hierro del periodo", consumoTxt(reportPeriod()));
     else if (a === "dl-report") download(repFile("txt"), reportTxt(), "Informe del periodo");
     else if (a === "dl-csv") download(repFile("csv"), C.csvMonth(Store.list(), reportPeriod()), "Atenciones del periodo (CSV)");
     else if (a === "backup") { backupData("completo").then((exp) => { Store.setMeta("lastBackup", C.today()); download("respaldo_" + C.prof().id + "_" + C.today() + ".json", JSON.stringify(exp, null, 1), "Respaldo de todos los pacientes (JSON)"); render(false); }); }
@@ -4836,7 +5049,7 @@ const HBFua = (() => {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("modal").hidden) closeModal(); });
   window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (r !== route) setRoute(r, false); });
   window.addEventListener("pagehide", () => Store.flush());
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") Store.flush(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") Store.flush(); else setTimeout(() => autoBak(false), 2000); });
 
   if (window.claude && typeof window.claude.use === "function") {
     window.claude.use("downloads").then((d) => { DL = d; }).catch(() => {});
@@ -4902,6 +5115,7 @@ const HBFua = (() => {
     setRoute(location.hash.slice(1) || "inicio", false);
     Store.init(() => {
       if (route === "reporte") Store.loadNotes(reportPeriod().key);
+      setTimeout(() => autoBak(false), 4000);
       if (Store.st.merged) { toast("Se pasaron a su cuenta " + Store.st.merged + " pacientes guardados en este navegador."); Store.st.merged = 0; }
       if (typing()) { stale = true; renderStatus(); } else render(true);
     }, renderStatus);

@@ -721,6 +721,13 @@ nav.tabs.sub button { min-width: 44px; padding-left: 4px; padding-right: 4px; fo
 .hbchart { margin: 6px 0 0; }
 .hbchart svg { width: 100%; max-width: 520px; height: auto; display: block; }
 .hbchart figcaption { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+/* Ventana de atención nueva: Hb, peso y talla */
+.vitals { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
+.vrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 10px; align-items: end; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.vrow small { grid-column: 1 / -1; }
+.vrow .field input:disabled { opacity: .55; }
+.vact { flex-direction: column; }
+.vact .btn { width: 100%; }
 
 .brand { display: flex; flex-direction: column; gap: 4px; }
 </style>
@@ -1329,7 +1336,7 @@ const Clin = (() => {
     limacentro: { id: "limacentro", name: "HB Lima Centro", org: "DIRIS Lima Centro", appCode: "HBLC",
       sub: "DIRIS Lima Centro · Anemia en menores de 36 meses (énfasis en menores de 12 meses) y gestantes",
       target: ["rnbp", "lt6", "m6_11", "m12_23", "m24_35", "gest"], targetText: "niñas y niños menores de 36 meses y gestantes", kidsShort: "< 36 meses",
-      goalC: 300, goalS: 93, goalV: 25, goalE: 3, second: "Telemonitoreo", secondTypes: ["Telemonitoreo", "Teleconsulta", "Teleorientación"], secondKey: "tele",
+      goalC: 250, goalS: 51, goalV: 20, goalE: 3, second: "Telemonitoreo", secondTypes: ["Telemonitoreo", "Teleconsulta", "Teleorientación"], secondKey: "tele",
       secondLabel: "Telemonitoreos, teleconsultas y teleorientaciones", secondOne: "telemonitoreo, teleconsulta o teleorientación", secondMany: "telemonitoreos y teleconsultas",
       buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["gest", "Gestantes"], ["fuera", "Fuera de la población objetivo"]],
       bucketOf: (g) => (g === "gest" ? "gest" : g === "rnbp" || g === "lt6" || g === "m6_11" ? "m0" : g === "m12_23" || g === "m24_35" ? "m1" : "fuera") }
@@ -2286,7 +2293,7 @@ const HBFua = (() => {
       else f.meds.push({ code: "", name: !form ? "" : form === "sfafTab" ? "SULFATO FERROSO + ACIDO FOLICO TAB" : form === "pmJarabe" ? "HIERRO POLIMALTOSADO JBE" : form === "pmTab" ? "HIERRO POLIMALTOSADO 100 mg TAB" : "", qty: "", dx: dx1, nota: form ? "" : "Ninguna presentación da una cantidad precisa para " + pl.mg + " mg: elija el producto y la cantidad." });
     }
     // Procedimientos y laboratorio
-    if (ev.hb != null) f.procs.push({ code: "85018.01", name: PROC["85018.01"], ind: "1", eje: "1", dx: dx1, res: String(ev.hb) });
+    if (ev.hb != null && !ev.hbCopia) f.procs.push({ code: "85018.01", name: PROC["85018.01"], ind: "1", eje: "1", dx: dx1, res: String(ev.hb) });
     (ev.orders || []).forEach((k) => {
       const L = (ctx.labs || []).find((x) => x[0] === k); if (!L) return;
       const keys = (ctx.resKeys || {})[k] || [], done = keys.some((r) => ev.res && ev.res[r] !== "" && ev.res[r] != null && ev.res[r] !== false);
@@ -2430,7 +2437,7 @@ const HBFua = (() => {
   const teleLabOf = (p, ev) => (["Telemonitoreo", "Teleconsulta", "Teleorientación"].includes(ev.type) ? String(p.events.filter((e) => e.type === ev.type && (e.date < ev.date || e === ev || e.id === ev.id)).length || 1) : "");
   const blankDraft = () => ({ i: null, date: C.today(), type: modType(typeof cur !== "undefined" && cur ? cur.modalidad : ""), lugar: modLugar(typeof cur !== "undefined" && cur ? cur.modalidad : ""), hemDias: "", consejHem: false, hb: "", weight: "", height: "", adherence: "", dx: "auto", orders: [], res: {}, resEval: false,
     adverse: [], ram: false, ramNote: "", ref: "", refDest: "", refReason: "", notes: "",
-    comorb: [], comorbTx: "", tol: "", medidas: [], medidasTxt: "", coord: [], consej: false, regHC: false, regHIS: false, nutri: "", dxOtros: [], entCod: null, entCant: null });
+    comorb: [], comorbTx: "", tol: "", medidas: [], medidasTxt: "", coord: [], consej: false, regHC: false, regHIS: false, nutri: "", dxOtros: [], entCod: null, entCant: null, hbCopia: false });
   const blankNote = () => ({ date: C.today(), area: "Diagnóstico", kind: "Hallazgo", text: "" });
   function normalize(p) {
     const o = Object.assign(blankPatient(), p);
@@ -3888,6 +3895,8 @@ const HBFua = (() => {
         <label class="field" for="e-height"><span>Talla (cm)</span><input type="number" inputmode="decimal" step="0.1" min="0" id="e-height" data-e="height" value="${esc(d.height)}"${!d.height && cur.height && d.date === fichaTarget(cur) ? ` placeholder="De la ficha: ${esc(cur.height)}"` : ""}></label>
         <label class="field" for="e-nutri"><span>Estado nutricional</span>${sel("e-nutri", 'data-e="nutri"', d.nutri, [["", "No evaluado"]].concat(C.NUTRI.filter(([k]) => (D.g === "gest") === k.startsWith("gest_"))))}</label>
       </div>
+      ${d.i == null ? `<div class="actions"><button class="btn" data-act="vitals">Actualizar o copiar Hb, peso y talla</button></div>` : ""}
+      ${d.hbCopia && d.hb ? `<p class="muted">La Hb ${esc(d.hb)} g/dL se copió del último valor${d.hbFecha ? " (" + fmtDate(d.hbFecha) + ")" : ""}: no se registra como dosaje de hoy en el HIS ni en el FUA.</p>` : ""}
       <h3>Otros diagnósticos y actividades (cualquier patología)</h3>
       ${cieBox("ev", d.dxOtros || [], "Escriba el nombre de la enfermedad o de la actividad y elija el código (CIE-10 o HIS). Pasa solo al HIS y al FUA de esta atención.")}
       <h3>Exámenes de apoyo solicitados en esta atención</h3>
@@ -4417,6 +4426,7 @@ const HBFua = (() => {
     $("view").innerHTML = route === "inicio" ? viewInicio() : route === "pacientes" ? viewPacientes() : route === "reporte" ? viewReporte() : route === "ajustes" ? viewAjustes() : route === "sesiones" ? viewSesiones() : viewPaciente();
     if (route === "paciente" && ptab === "atenciones") updateLab();
     UX.sections();
+    if ($("vu-ok") && !(route === "paciente" && ptab === "atenciones")) closeModal();   // la ventana de Hb, peso y talla solo vale en Atenciones
     renderStatus(); stale = false; hdrSoon();
     if (!purgePhotos.done && Store.status().tone !== "busy") { purgePhotos.done = true; purgePhotos().catch(() => {}); }
     // v2.17: antes de usar los campos nuevos se guarda una vez una copia completa de los datos de v2.16 en el equipo.
@@ -4466,6 +4476,57 @@ const HBFua = (() => {
     if (!cur || (draft && draft.i != null) || (draft && (draft.hb || draft.notes || (draft.dxOtros || []).length))) return;
     const i = cur.events.findIndex((e) => e.date === C.today());
     if (i >= 0) draft = draftFromEvent(i);
+    else setTimeout(askVitals, 0);   // atención nueva: preguntar si actualiza Hb, peso y talla
+  }
+  /* ===== Atención nueva: ¿actualizar Hb, peso y talla, o copiar los últimos valores? ===== */
+  const vAsked = new Set();
+  function lastVitals(p) {   // último valor registrado de cada dato, con su fecha (atenciones y ficha)
+    const out = {}, put = (k, v, date) => { const n = C.num(v); if (n == null || !C.parseDate(date)) return; if (!out[k] || date > out[k].date) out[k] = { v: n, date }; };
+    (p.events || []).forEach((e) => { put("hb", e.hb, C.parseDate(e.hbFecha) ? e.hbFecha : e.date); put("weight", e.weight, e.date); put("height", e.height, e.date); });
+    put("hb", p.hb, p.hbDate); put("hb", p.hbUlt, p.hbUltFecha);
+    if (!out.weight && C.num(p.weight) != null) out.weight = { v: C.num(p.weight), date: "" };
+    if (!out.height && C.num(p.height) != null) out.height = { v: C.num(p.height), date: "" };
+    return out;
+  }
+  const VITALS = [["hb", "Hb", "g/dL", 3, 25, "0.1", "nueva"], ["weight", "Peso", "kg", 0.3, 200, "0.01", "nuevo"], ["height", "Talla", "cm", 20, 230, "0.1", "nueva"]];
+  function askVitals(force) {
+    if (!cur || cur.example || route !== "paciente" || ptab !== "atenciones" || !draft || draft.i != null) return;
+    if (draft.hb || draft.weight || draft.height) return;
+    const key = cur.id + "|" + C.today(); if (!force && vAsked.has(key)) return; vAsked.add(key);
+    const L = lastVitals(cur); if (!force && !L.hb && !L.weight && !L.height) return;
+    const last = (k, u) => (L[k] ? `Último: <b class="num">${C.f1(L[k].v)} ${u}</b>${L[k].date ? " (" + fmtDate(L[k].date) + ")" : ""}` : "Sin valor anterior");
+    $("modal-body").innerHTML = `<h2 id="m-title">Nueva atención</h2>
+      <p>¿Desea actualizar Hb, peso y talla? Marque solo los que va a actualizar; los demás se copian del último valor.</p>
+      <div class="vitals">${VITALS.map(([k, lab, u, mn, mx, st, nv]) => `<div class="vrow">
+        <label class="check" for="vu-${k}-c"><input type="checkbox" id="vu-${k}-c" data-vu="${k}">Actualizar ${lab.toLowerCase() === "hb" ? "Hb" : lab.toLowerCase()}</label>
+        <label class="field" for="vu-${k}"><span>${lab} ${nv} (${u})</span><input type="number" inputmode="decimal" id="vu-${k}" min="${mn}" max="${mx}" step="${st}" disabled></label>
+        <small class="muted">${last(k, u)}</small></div>`).join("")}</div>
+      <p class="msg" id="vu-msg" role="status"></p>
+      <div class="actions vact"><button class="btn primary" id="vu-ok">Usar estos valores</button><button class="btn" id="vu-copy"${L.hb || L.weight || L.height ? "" : " disabled"}>Copiar los últimos valores</button><button class="btn" id="m-no">Sin Hb, peso ni talla</button></div>`;
+    $("modal").hidden = false;
+    const close = () => { closeModal(); };
+    $("m-no").onclick = close;
+    document.querySelectorAll("#modal [data-vu]").forEach((c) => c.addEventListener("change", () => { const i = $("vu-" + c.dataset.vu); i.disabled = !c.checked; if (c.checked) i.focus(); else i.value = ""; }));
+    const apply = (copyAll) => {
+      const vals = {}, t = C.today();
+      for (const [k, lab, u, mn, mx] of VITALS) {
+        const on = !copyAll && $("vu-" + k + "-c").checked;
+        if (on) {
+          const n = C.num($("vu-" + k).value);
+          if (n == null || n < mn || n > mx) { $("vu-msg").textContent = "Escriba un valor de " + lab.toLowerCase() + " entre " + mn + " y " + mx + " " + u + ", o desmarque «Actualizar " + (lab === "Hb" ? "Hb" : lab.toLowerCase()) + "»."; $("vu-" + k).focus(); return; }
+          vals[k] = { v: n, date: t, nuevo: true };
+        } else if (L[k]) vals[k] = { v: L[k].v, date: L[k].date, nuevo: false };
+      }
+      if (vals.hb) { draft.hb = String(vals.hb.v); draft.hbFecha = vals.hb.nuevo || !vals.hb.date || vals.hb.date === (C.parseDate(draft.date) ? draft.date : t) ? "" : vals.hb.date; draft.hbCopia = !vals.hb.nuevo; }
+      if (vals.weight) draft.weight = String(vals.weight.v);
+      if (vals.height) draft.height = String(vals.height.v);
+      closeModal(); render(false);
+      const n = Object.values(vals).filter((x) => x.nuevo).length, c = Object.values(vals).length - n;
+      toast(n && c ? n + " actualizado(s) y " + c + " copiado(s) del último valor." : n ? "Valores actualizados en la atención." : c ? "Se copiaron los últimos valores." : "Sin cambios.");
+    };
+    $("vu-ok").onclick = () => apply(false);
+    $("vu-copy").onclick = () => apply(true);
+    const first = document.querySelector("#modal [data-vu]"); if (first) first.focus({ preventScroll: true });
   }
   function openPatient(id, tabName) {
     const p = Store.get(id); if (!p) return;
@@ -4572,6 +4633,7 @@ const HBFua = (() => {
       comorb: d.comorb.slice(), comorbTx: (d.comorbTx || "").trim(), tol: d.adverse.length ? "efectos" : d.tol, medidas: d.tol === "efectos" || d.adverse.length ? d.medidas.slice() : [],
       medidasTxt: d.tol === "efectos" || d.adverse.length ? (d.medidasTxt || "").trim() : "", coord: d.coord.slice(), consej: !!d.consej, regHC: !!d.regHC, regHIS: !!d.regHIS, nutri: d.nutri || "",
       lugar: d.type === C.mainType() ? d.lugar || "intramural" : "", hemDias: d.type === "Consulta nutricional" && d.hemDias !== "" && d.hemDias != null ? +d.hemDias : "", consejHem: d.type === "Consulta nutricional" && !!d.consejHem, visitWhy: d.type === "Visita domiciliaria" ? d.visitWhy || "seguimiento" : "" };
+    if (hb != null && d.hbCopia && C.num(d.hb) === hb) ev.hbCopia = true;   // Hb copiada del último valor: no es un dosaje de este día
     { const sg = entSuggest(D), key = d.entCod == null ? (sg ? sg.key : null) : d.entCod, qty = d.entCant == null ? (sg ? sg.qty : null) : d.entCant;
       ev.entrega = key === "" ? null : key ? entCalc(D, key, qty, date) || undefined : undefined; if (ev.entrega === undefined) delete ev.entrega; }
     if (C.hasRes(ev.res)) { const LE = C.labEval(ev.res, Store.meta().labRefs || {}, labCtx(p, date, hb)); ev.labDx = LE.dx.map((x) => x.name + " (" + x.level + ")"); ev.labRefer = LE.refer; if (LE.refer && ev.ref !== "Referencia") setTimeout(() => toast("Los resultados sugieren referir al paciente: registre la referencia."), 2800); }
@@ -4582,7 +4644,7 @@ const HBFua = (() => {
     const act = ACT_OF[d.type];
     const hisSev = (D.cls && D.cls.status === "anemia" && D.cls.his) || cls.his;   // HIS: clasificación de la primera Hb (si aún no hay, la de esta atención)
     p.his = Object.assign(blankHis(), { dx: dx || "", dxType: others.some((e) => e.dx === dx && e.date <= date) ? "R" : "D", dxLab: dx === "D649" ? "" : hisSev && (dx === "D509" || dx === "O990") ? hisSev : "auto",
-      hbMethod: hb != null ? "85018.01" : "", labs: d.orders.filter((k) => (C.LABS.find((l) => l[0] === k) || [])[2]), acts: act ? [act] : [], supp: p.his.supp, suppLab: p.his.suppLab, otros: clone(ev.dxOtros), teleLab: teleLabOf(p, ev), tiLab: p.his.tiLab });
+      hbMethod: hb != null && !ev.hbCopia ? "85018.01" : "", labs: d.orders.filter((k) => (C.LABS.find((l) => l[0] === k) || [])[2]), acts: act ? [act] : [], supp: p.his.supp, suppLab: p.his.suppLab, otros: clone(ev.dxOtros), teleLab: teleLabOf(p, ev), tiLab: p.his.tiLab });
     p.hisFor = ev.id; ev.his = hisSnapshot(p);
     draft = blankDraft(); dOpen = {}; fuaD = null; Store.save(p); render(false);
     toast(p.example ? "Atención agregada al ejemplo (no se guarda)." : "Atención guardada.");
@@ -4594,7 +4656,7 @@ const HBFua = (() => {
       resEval: !!e.resEval, adverse: (e.adverse || []).slice(), ram: !!e.ram, ramNote: e.ramNote || "", ref: e.ref || "", refDest: e.refDest || "", refReason: e.refReason || "", notes: e.notes || "",
       comorb: (e.comorb || []).slice(), comorbTx: e.comorbTx || "", tol: (e.adverse || []).length ? "efectos" : e.tol || "", medidas: (e.medidas || []).slice(), medidasTxt: e.medidasTxt || "",
       coord: (e.coord || []).slice(), consej: !!e.consej, regHC: !!e.regHC, regHIS: !!e.regHIS, nutri: e.nutri || "", lugar: e.lugar || "", visitWhy: e.visitWhy || "", hemDias: e.hemDias == null ? "" : e.hemDias, consejHem: !!e.consejHem, dxOtros: clone(e.dxOtros || []), hbFecha: e.hbFecha || "",
-      entCod: e.entrega === null ? "" : e.entrega ? e.entrega.code || "local-" + e.entrega.form : null, entCant: e.entrega ? String(e.entrega.qty) : null };
+      hbCopia: !!e.hbCopia, entCod: e.entrega === null ? "" : e.entrega ? e.entrega.code || "local-" + e.entrega.form : null, entCant: e.entrega ? String(e.entrega.qty) : null };
   }
   function editEvent(i) { const d = draftFromEvent(i); if (!d) return; draft = d; render(false); window.scrollTo(0, $("summary").offsetTop); }
 
@@ -4609,7 +4671,7 @@ const HBFua = (() => {
     else {
       const act = ACT_OF[ev.type];
       p.his = Object.assign(blankHis(), { dx: ev.dx || "", dxType: p.events.some((e) => e !== ev && e.dx && e.dx === ev.dx && e.date < ev.date) ? "R" : "D", dxLab: "auto",
-        hbMethod: ev.hb != null ? "85018.01" : "", labs: (ev.orders || []).filter((k) => (C.LABS.find((l) => l[0] === k) || [])[2]), acts: act ? [act] : [], supp: p.his.supp, suppLab: p.his.suppLab, otros: clone(ev.dxOtros || []), teleLab: teleLabOf(p, ev) });
+        hbMethod: ev.hb != null && !ev.hbCopia ? "85018.01" : "", labs: (ev.orders || []).filter((k) => (C.LABS.find((l) => l[0] === k) || [])[2]), acts: act ? [act] : [], supp: p.his.supp, suppLab: p.his.suppLab, otros: clone(ev.dxOtros || []), teleLab: teleLabOf(p, ev) });
     }
     p.hisFor = ev.id; Store.save(p);
   }
@@ -4879,7 +4941,7 @@ const HBFua = (() => {
     if (ds.q) { q = el.value; listLimit = 40; $("q-res").innerHTML = resultsHtml(ds.q === "full" ? listLimit : 6, ds.q === "full"); }
     else if (ds.lk) { lk[ds.lk] = el.value; $("lk-res").innerHTML = linkResultsHtml(); }
     else if (ds.k && cur) { if (ds.k === "dni") el.value = el.value.replace(/\D/g, "").slice(0, 8); setP(ds.k, el.value); refresh(); }
-    else if (ds.e) { draft[ds.e] = el.value; if (ds.e === "entCant" || ds.e === "date") updateEnt(); }
+    else if (ds.e) { draft[ds.e] = el.value; if (ds.e === "hb") draft.hbCopia = false; if (ds.e === "entCant" || ds.e === "date") updateEnt(); }
     else if (ds.res) { draft.res[ds.res] = el.value; updateLab(); }
     else if (ds.n) { noteDraft[ds.n] = el.value; }
     else if (ds.fu && fuaD) { fuaSet(ds.fu, el.value); updateFuaCheck(); }
@@ -4997,6 +5059,7 @@ const HBFua = (() => {
     else if (a === "del-note") { Store.delNote(reportPeriod().key, b.dataset.id); render(false); }
     else if (a === "copy-report") copyText(reportTxt(), "Informe copiado.", "Informe del periodo");
     else if (a === "ab-now") autoBak(true);
+    else if (a === "vitals") askVitals(true);
     else if (a === "copy-consumo") textBox("Consumo de hierro del periodo", consumoTxt(reportPeriod()));
     else if (a === "dl-report") download(repFile("txt"), reportTxt(), "Informe del periodo");
     else if (a === "dl-csv") download(repFile("csv"), C.csvMonth(Store.list(), reportPeriod()), "Atenciones del periodo (CSV)");
@@ -5116,6 +5179,9 @@ const HBFua = (() => {
     Store.init(() => {
       if (route === "reporte") Store.loadNotes(reportPeriod().key);
       setTimeout(() => autoBak(false), 4000);
+      // Metas DIRIS Lima Centro actualizadas (30 nov. 2026): 250 consultas médicas, 51 telemonitoreos, 20 visitas, 3 sesiones.
+      // Se aplican una vez; después la persona puede cambiarlas en Informe como siempre.
+      { const g = Store.meta().goals_limacentro; if (C.prof().id === "limacentro" && g && !g.v3) Store.setMeta("goals_limacentro", { v2: true, v3: true }); }
       if (Store.st.merged) { toast("Se pasaron a su cuenta " + Store.st.merged + " pacientes guardados en este navegador."); Store.st.merged = 0; }
       if (typing()) { stale = true; renderStatus(); } else render(true);
     }, renderStatus);

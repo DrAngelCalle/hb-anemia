@@ -4622,12 +4622,24 @@ const HBFua = (() => {
       </div>
       <div class="actions"><button class="btn" id="m-no">Cancelar</button></div>`;
     $("modal").hidden = false;
-    const go = (tipo) => { closeModal(); q = qq; createPatient(Object.assign({}, fields || {}, tipo ? { tipo } : {}), !fields); };
-    $("np-anemia").onclick = () => go("");
-    $("np-otro").onclick = () => go("otro");
+    const go = (tipo, modalidad) => { closeModal(); q = qq; createPatient(Object.assign({}, fields || {}, tipo ? { tipo } : {}, modalidad ? { modalidad } : {}), !fields); };
+    $("np-anemia").onclick = () => modStep("");
+    $("np-otro").onclick = () => modStep("otro");
     $("m-no").onclick = closeModal;
     $("np-anemia").focus({ preventScroll: true });
+    // Segundo paso (anemia u otro diagnóstico): modalidad de la atención
+    function modStep(tipo) {
+      $("modal-body").innerHTML = `<h2 id="m-title">${tipo ? "Paciente con otro diagnóstico" : "Paciente de anemia"}</h2>
+        <p>¿Cuál es la modalidad de la atención?</p>
+        <div class="tipo-np mod-np">${MODS.map(([v, t], i) => `<button class="btn${i ? "" : " primary"}" id="np-mod-${v}" data-mod="${v}">${t}<small>${MOD_AYUDA[v]}</small></button>`).join("")}</div>
+        <div class="actions"><button class="btn" id="np-back">Volver</button><button class="btn" id="m-no">Cancelar</button></div>`;
+      MODS.forEach(([v]) => { $("np-mod-" + v).onclick = () => go(tipo, v); });
+      $("np-back").onclick = () => newPatient(fields);
+      $("m-no").onclick = closeModal;
+      $("np-mod-intramural").focus({ preventScroll: true });
+    }
   }
+  const MOD_AYUDA = { intramural: "En el establecimiento", extramural: "Fuera del establecimiento", teleconsulta: "Atención a distancia por el médico", telemonitoreo: "Seguimiento a distancia" };
   function createPatient(fields, fromSearch) {
     const qq = q.trim(), pre = Object.assign({}, fields || {});
     if (fromSearch && qq) { if (/^\d{6,8}$/.test(qq)) pre.dni = qq; else if (!/\d/.test(qq)) pre.name = qq; }

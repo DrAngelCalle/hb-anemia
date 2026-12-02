@@ -2475,9 +2475,11 @@ const HBFua = (() => {
     comorb: [], comorbTx: "", tol: "", medidas: [], medidasTxt: "", coord: [], consej: false, regHC: false, regHIS: false, nutri: "", entCod: null, entCant: null, hbCopia: false, motivo: "", dxOtros: dxDePaciente() });
   // Paciente con otro diagnóstico: su diagnóstico CIE-10 pasa a cada atención nueva (P/D la primera vez, R después)
   function dxDePaciente() {
-    const p = typeof cur !== "undefined" ? cur : null;
-    if (!p || p.tipo !== "otro" || !(p.dxCie || []).length) return [];
-    return p.dxCie.filter((o) => o && o.code).map((o) => ({ code: o.code, desc: o.desc, type: (p.events || []).some((e) => (e.dxOtros || []).some((x) => x.code === o.code)) ? "R" : o.type || "D", lab: o.lab || "" }));
+    const p = typeof cur !== "undefined" ? cur : null; if (!p) return [];
+    const used = (code) => (p.events || []).some((e) => (e.dxOtros || []).some((x) => x.code === code));
+    if (paqOf(p)) return PAQ[paqOf(p)].dx.map(([code, desc]) => ({ code, desc, type: used(code) ? "R" : "D", lab: "" }));   // paquete Gestante / Atención preventiva
+    if (p.tipo !== "otro" || !(p.dxCie || []).length) return [];
+    return p.dxCie.filter((o) => o && o.code).map((o) => ({ code: o.code, desc: o.desc, type: used(o.code) ? "R" : o.type || "D", lab: o.lab || "" }));
   }
   const blankNote = () => ({ date: C.today(), area: "Diagnóstico", kind: "Hallazgo", text: "" });
   function normalize(p) {
@@ -2790,10 +2792,18 @@ const HBFua = (() => {
     const t = C.today(), pv = C.viewAt(p, t), age = C.ageAt(p.dob, t), g = C.groupOf(age, pv);
     const alt = C.altAdjust(C.num(p.altitude)), obs = C.num(p.hb), hbAdj = C.hbAdjusted(obs, C.num(p.altitude));
     const bd = C.parseDate(p.hbDate) && p.hbDate <= t ? p.hbDate : t, bpv = C.viewAt(p, bd), bage = C.ageAt(p.dob, bd);
-    const cls = C.classify(C.groupOf(bage, bpv), bage, bpv, hbAdj), pl = C.plan(g, age, pv, cls, p.mode);
+    const cls = C.classify(C.groupOf(bage, bpv), bage, bpv, hbAdj);
+    // Dosis: con la última Hb registrada; si no hay, con la primera. En tratamiento, una última Hb normal no corta los 6 meses.
+    const L = lastHb(p), lc = L ? hbCls(p, L.hb, L.date) : null;
+    let doseCls = cls, doseFrom = obs != null ? { src: "primera", hb: obs, date: p.hbDate } : null, doseNote = "";
+    if (lc && lc.cls && lc.cls.status !== "pend") {
+      if (p.mode === "treatment" && lc.cls.status === "normal" && cls.status === "anemia") doseNote = "La última Hb (" + C.f1(C.num(L.hb)) + " g/dL) está en rango normal: complete los 6 meses de tratamiento con la dosis indicada.";
+      else { doseCls = lc.cls; doseFrom = { src: "última", hb: C.num(L.hb), date: L.date }; }
+    }
+    const pl = C.plan(g, age, pv, doseCls, p.mode);
     const w = C.num(p.weight), h = C.num(p.height), bmi = w && h ? w / Math.pow(h / 100, 2) : null;
     const withHb = p.events.filter((e) => e.hbAdj != null && !(e.date === p.hbDate && e.hb === obs)).sort(C.byDate), last = withHb.length ? withHb[withHb.length - 1] : null;
-    return { p, pv, age, g, alt, obs, hbAdj, cls, pl, bmi, last };
+    return { p, pv, age, g, alt, obs, hbAdj, cls, pl, bmi, last, doseFrom, doseNote, doseCls };
   }
   /* ===== Entrega de hierro: producto y cantidad entregados, días que cubre, próxima entrega y adherencia por entregas ===== */
   const ENT_DIAS = 30, ENT_AVISO = 7, ENT_ADH = 75;
@@ -3450,7 +3460,7 @@ const HBFua = (() => {
       <div class="hb"><small>Hb observada → ajustada</small><br><b>${C.f1(D.obs)} → ${C.f1(D.hbAdj)}</b> g/dL
         ${D.last ? `<br><small>Último control: ${C.f1(D.last.hbAdj)} g/dL${D.last.delta != null ? " (" + (D.last.delta > 0 ? "+" : "") + C.f1(D.last.delta) + ")" : ""}</small>` : ""}</div>
       <div>${pill(D.cls)}</div>
-      <div class="plan"><b>${p.mode === "treatment" ? "Tratamiento" : "Prevención"}:</b> ${esc(D.pl.title)}${D.pl.refer && D.pl.tone === "stop" ? " <b>Referir de inmediato.</b>" : ""}</div>`;
+      <div class="plan"><b>${p.mode === "treatment" ? "Tratamiento" : "Prevención"}:</b> ${esc(D.pl.title)}${D.pl.refer && D.pl.tone === "stop" ? " <b>Referir de inmediato.</b>" : ""}${D.doseFrom && D.doseFrom.src === "última" ? ` <small class="muted">(con la última Hb, ${C.f1(D.doseFrom.hb)} g/dL)</small>` : ""}${paqOf(p) ? ` <span class="tag">${esc(PAQ_TXT[paqOf(p)])}</span>` : ""}</div>`;
   }
   // Grupo beneficiario (Lima Centro) o población objetivo (demás perfiles)
   function benTag(D, kids) {
@@ -3554,6 +3564,9 @@ const HBFua = (() => {
     ${p.example ? "" : `<section class="card"><h2>Tipo de paciente</h2>
       <div class="seg" role="radiogroup" aria-label="Tipo de paciente">${[["", "Paciente de anemia"], ["otro", "Paciente con otro diagnóstico"]].map(([v, t]) => `<label for="f-tipo-${v || "anemia"}"><input type="radio" id="f-tipo-${v || "anemia"}" name="tipo" data-k="tipo" value="${v}" ${(p.tipo || "") === v ? "checked" : ""}>${t}</label>`).join("")}</div>
       ${isOtro(p) ? `<p class="muted">Filiación, diagnóstico CIE-10, HIS y FUA. Sin hemoglobina ni esquema de hierro.</p>` : ""}</section>`}
+    ${p.example || isOtro(p) ? "" : `<section class="card"><h2>Tipo de atención (HIS)</h2>
+      <div class="seg" role="radiogroup" aria-label="Tipo de atención">${Object.entries(PAQ_TXT).map(([v, t]) => `<label for="f-paq-${v || "trat"}"><input type="radio" id="f-paq-${v || "trat"}" name="paquete" data-k="paquete" value="${v}" ${paqOf(p) === v ? "checked" : ""}>${t}</label>`).join("")}</div>
+      <p class="muted">${paqOf(p) ? "Cada atención lleva al HIS: " + paqCodes(paqOf(p)).map((c) => `<span class="code">${c}</span>`).join(" ") + ". El dosaje 85018.01 va cuando se anota la Hb de la atención." : "Diagnóstico de anemia según la Hb, suplementación y dosaje de hemoglobina."}</p></section>`}
     ${idCard(D)}
     <section class="card"><h2>${isOtro(p) ? "Filiación" : "Datos del paciente"}</h2>
       <div class="grid">
@@ -3653,6 +3666,8 @@ const HBFua = (() => {
     return `<div class="result" data-tone="${pl.tone}">
         <div class="big">${esc(pl.title)}</div>
         ${pl.calc ? `<div class="muted num">${esc(pl.calc)}</div>` : ""}
+        ${D.doseFrom && D.doseFrom.hb != null ? `<div class="muted dosefrom">Dosis calculada con la ${D.doseFrom.src} Hb registrada: <b class="num">${C.f1(D.doseFrom.hb)} g/dL</b>${D.doseFrom.date ? " del " + fmtDate(D.doseFrom.date) : ""}.</div>` : ""}
+        ${D.doseNote ? `<div class="note warn">${esc(D.doseNote)}</div>` : ""}
         ${pl.lines.length ? `<ul>${pl.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
         ${pl.switchTo ? `<div><button class="btn small" data-act="mode" data-to="${pl.switchTo}">Cambiar a ${pl.switchTo === "treatment" ? "Tratamiento" : "Prevención"}</button></div>` : ""}
       </div>
@@ -3938,7 +3953,7 @@ const HBFua = (() => {
     } catch (e) { toast("Este navegador no permite imprimir aquí: use «Descargar FUA»."); }
   }
   function viewAtenciones(D) {
-    if (isOtro(D.p) && draft && draft.i == null) {   // diagnóstico del paciente elegido después de abrir la atención: se agrega una sola vez
+    if ((isOtro(D.p) || paqOf(D.p)) && draft && draft.i == null) {   // diagnóstico del paciente elegido después de abrir la atención: se agrega una sola vez
       const off = draft.pacOff || (draft.pacOff = (draft.dxOtros || []).map((o) => o.code));
       dxDePaciente().forEach((o) => { if (off.includes(o.code)) return; off.push(o.code); if (!(draft.dxOtros || []).some((x) => x.code === o.code)) (draft.dxOtros = draft.dxOtros || []).push(o); });
     }
@@ -3956,7 +3971,7 @@ const HBFua = (() => {
         ${C.prof().beneficiarios && !isOtro(p) && (D.g === "gest" || C.CHILD.slice(0, 5).includes(D.g)) ? `<label class="field" for="e-motivo"><span>Motivo de la atención</span>${sel("e-motivo", 'data-e="motivo"', d.motivo === "general" ? "general" : "", [["", cur.mode === "prevention" ? "Anemia: suplementación preventiva" : "Anemia: tratamiento"], ["general", D.g === "gest" ? "Atención general (ITU u otra patología)" : "Atención general (FAGA, EDA u otra patología)"]])}</label>` : ""}
         ${d.type === "Visita domiciliaria" ? `<label class="field" for="e-vwhy"><span>Motivo de la visita</span>${sel("e-vwhy", 'data-e="visitWhy"', d.visitWhy || "seguimiento", [["seguimiento", "Seguimiento a los 7–15 días del inicio"], ["inasistencia", "No asistió al control"], ["otro", "Otro motivo"]])}</label>` : ""}
         ${isOtro(p) ? "" : `<label class="field" for="e-dx"><span>Diagnóstico</span>${sel("e-dx", 'data-e="dx"', d.dx, [["auto", "Según la Hb (D649; O990 en gestantes)"], ["none", "Sin diagnóstico de anemia"], ["D649", DXNAME.D649], ["D509", DXNAME.D509], ["O990", DXNAME.O990]])}</label>`}
-        ${isOtro(p) ? "" : `<label class="field" for="e-hb"><span>Hb observada (g/dL)</span><input type="number" inputmode="decimal" step="0.1" min="0" max="25" id="e-hb" data-e="hb" value="${esc(d.hb)}"${!d.hb && cur.hb && d.date === fichaTarget(cur) ? ` placeholder="De la ficha: ${esc(cur.hb)}"` : ""}>${d.hbFecha ? `<small>Muestra tomada el ${fmtDate(d.hbFecha)} (fecha de la Hb en la ficha).</small>` : ""}</label>`}
+        ${isOtro(p) ? "" : `<label class="field" for="e-hb"><span>Hb observada (g/dL)${paqOf(p) ? " · dosaje 85018.01" : ""}</span><input type="number" inputmode="decimal" step="0.1" min="0" max="25" id="e-hb" data-e="hb" value="${esc(d.hb)}"${!d.hb && cur.hb && d.date === fichaTarget(cur) ? ` placeholder="De la ficha: ${esc(cur.hb)}"` : ""}>${d.hbFecha ? `<small>Muestra tomada el ${fmtDate(d.hbFecha)} (fecha de la Hb en la ficha).</small>` : ""}</label>`}
         <label class="field" for="e-weight"><span>Peso (kg)</span><input type="number" inputmode="decimal" step="0.1" min="0" id="e-weight" data-e="weight" value="${esc(d.weight)}"${!d.weight && cur.weight && d.date === fichaTarget(cur) ? ` placeholder="De la ficha: ${esc(cur.weight)}"` : ""}></label>
         <label class="field" for="e-height"><span>Talla (cm)</span><input type="number" inputmode="decimal" step="0.1" min="0" id="e-height" data-e="height" value="${esc(d.height)}"${!d.height && cur.height && d.date === fichaTarget(cur) ? ` placeholder="De la ficha: ${esc(cur.height)}"` : ""}></label>
         <label class="field" for="e-nutri"><span>Estado nutricional</span>${sel("e-nutri", 'data-e="nutri"', d.nutri, [["", "No evaluado"]].concat(C.NUTRI.filter(([k]) => (D.g === "gest") === k.startsWith("gest_"))))}</label>
@@ -4032,6 +4047,13 @@ const HBFua = (() => {
   const DXTYPES = [["P", "P · Presuntivo"], ["D", "D · Definitivo"], ["R", "R · Repetido"]];
   const cieItems = (sc) => (sc === "ev" ? (draft.dxOtros = draft.dxOtros || []) : sc === "his" ? (cur.his.otros = cur.his.otros || []) : sc === "pac" ? (cur.dxCie = cur.dxCie || []) : null);
   const isOtro = (p) => !!(p && p.tipo === "otro");   // paciente con otro diagnóstico (no de anemia)
+  // Paquetes del paciente de anemia: diagnósticos y actividades del HIS de cada atención
+  const PAQ = {
+    gest: { label: "Gestante", dx: [["Z359", "Supervisión de embarazo de alto riesgo, sin otra especificación"], ["Z000", "Examen médico general"]] },
+    prev: { label: "Atención preventiva", dx: [["Z000", "Examen médico general"]] } };
+  const PAQ_TXT = { "": "Tratamiento de anemia", gest: "Gestante", prev: "Atención preventiva" };
+  const paqOf = (p) => (p && !isOtro(p) && PAQ[p.paquete] ? p.paquete : "");
+  const paqCodes = (k) => (PAQ[k] ? PAQ[k].dx.map((x) => x[0]).concat(["99199.17", "85018.01"]) : []);
   function cieBox(sc, items, intro) {
     return `<div class="ciebox">
       ${intro ? `<p class="muted">${esc(intro)}</p>` : ""}
@@ -4089,7 +4111,7 @@ const HBFua = (() => {
     const dx = h.dx === "auto" ? def.dx : h.dx, labs = dx ? C.HIS.dxLabs[dx] : [""];
     let dxLab = h.dxLab === "auto" ? (dx === "D509" || dx === "O990" ? (D.cls.his || labs[0]) : "") : h.dxLab;
     if (!labs.includes(dxLab)) dxLab = labs[0];
-    return { dx, dxLab, dxLabs: labs, dxType: h.dxType, hbMethod: h.hbMethod, supp: h.supp === "auto" ? def.supp : h.supp, suppLab: h.suppLab, acts: h.acts, labs: h.labs, tiLab: h.tiLab, otros: h.otros || [], teleLab: h.teleLab || "", def };
+    return { dx, dxLab, dxLabs: labs, dxType: h.dxType, hbMethod: h.hbMethod, supp: h.supp === "auto" ? (paqOf(D.p) ? "99199.17" : def.supp) : h.supp, suppLab: h.suppLab, acts: h.acts, labs: h.labs, tiLab: h.tiLab, otros: h.otros || [], teleLab: h.teleLab || "", def };
   }
   function hisHb(D) { return D.last && D.last.hb != null ? D.last.hb : D.obs; }
   function hisText(D) {
@@ -4622,19 +4644,33 @@ const HBFua = (() => {
       </div>
       <div class="actions"><button class="btn" id="m-no">Cancelar</button></div>`;
     $("modal").hidden = false;
-    const go = (tipo, modalidad) => { closeModal(); q = qq; createPatient(Object.assign({}, fields || {}, tipo ? { tipo } : {}, modalidad ? { modalidad } : {}), !fields); };
-    $("np-anemia").onclick = () => modStep("");
+    let paq = "";
+    const go = (tipo, modalidad) => { closeModal(); q = qq; createPatient(Object.assign({}, fields || {}, tipo ? { tipo } : {}, modalidad ? { modalidad } : {}, paqFields(paq)), !fields); };
+    const paqFields = (k) => (k === "gest" ? { paquete: "gest", preg: true, sex: "F" } : k === "prev" ? { paquete: "prev", mode: "prevention" } : {});
+    // Paciente de anemia: tipo de atención (tratamiento, gestante o atención preventiva)
+    function paqStep() {
+      $("modal-body").innerHTML = `<h2 id="m-title">Paciente de anemia</h2>
+        <p>¿Qué tipo de atención?</p>
+        <div class="tipo-np">${[["", "Tratamiento de anemia", "Diagnóstico según la Hb, esquema de hierro y controles"], ["gest", "Gestante", "Z359 · Z000 · 99199.17 · 85018.01"], ["prev", "Atención preventiva", "Z000 · 99199.17 · 85018.01"]]
+          .map(([v, t, h], i) => `<button class="btn${i ? "" : " primary"}" id="np-paq-${v || "trat"}">${t}<small>${h}</small></button>`).join("")}</div>
+        <div class="actions"><button class="btn" id="np-back">Volver</button><button class="btn" id="m-no">Cancelar</button></div>`;
+      [["", "trat"], ["gest", "gest"], ["prev", "prev"]].forEach(([v, id]) => { $("np-paq-" + id).onclick = () => { paq = v; modStep(""); }; });
+      $("np-back").onclick = () => newPatient(fields);
+      $("m-no").onclick = closeModal;
+      $("np-paq-trat").focus({ preventScroll: true });
+    }
+    $("np-anemia").onclick = () => paqStep();
     $("np-otro").onclick = () => modStep("otro");
     $("m-no").onclick = closeModal;
     $("np-anemia").focus({ preventScroll: true });
     // Segundo paso (anemia u otro diagnóstico): modalidad de la atención
     function modStep(tipo) {
-      $("modal-body").innerHTML = `<h2 id="m-title">${tipo ? "Paciente con otro diagnóstico" : "Paciente de anemia"}</h2>
+      $("modal-body").innerHTML = `<h2 id="m-title">${tipo ? "Paciente con otro diagnóstico" : "Paciente de anemia · " + PAQ_TXT[paq]}</h2>
         <p>¿Cuál es la modalidad de la atención?</p>
         <div class="tipo-np mod-np">${MODS.map(([v, t], i) => `<button class="btn${i ? "" : " primary"}" id="np-mod-${v}" data-mod="${v}">${t}<small>${MOD_AYUDA[v]}</small></button>`).join("")}</div>
         <div class="actions"><button class="btn" id="np-back">Volver</button><button class="btn" id="m-no">Cancelar</button></div>`;
       MODS.forEach(([v]) => { $("np-mod-" + v).onclick = () => go(tipo, v); });
-      $("np-back").onclick = () => newPatient(fields);
+      $("np-back").onclick = () => (tipo ? newPatient(fields) : paqStep());
       $("m-no").onclick = closeModal;
       $("np-mod-intramural").focus({ preventScroll: true });
     }

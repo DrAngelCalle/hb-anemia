@@ -732,6 +732,11 @@ nav.tabs.sub button { min-width: 44px; padding-left: 4px; padding-right: 4px; fo
 .tipo-np { display: grid; gap: 10px; margin: 8px 0 4px; }
 .tipo-np .btn { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-height: 64px; padding: 12px 14px; gap: 2px; white-space: normal; }
 .tipo-np .btn small { font-weight: 400; color: inherit; opacity: .9; font-size: .85em; }
+/* v2.29: quitar un código del resumen del HIS */
+.his-res td.del, .his-res th:last-child { width: 44px; padding: 0; text-align: center; }
+.his-res .his-del { min-width: 44px; min-height: 44px; padding: 0; color: var(--sev, #a33); }
+.his-res th, .his-res td { padding: 6px 4px; }
+.his-res td:first-child { word-break: break-word; hyphens: auto; }
 
 .brand { display: flex; flex-direction: column; gap: 4px; }
 </style>
@@ -4162,8 +4167,8 @@ const HBFua = (() => {
     <section class="card"><h2>Resumen para transcribir</h2>
       <div class="hisout">
         ${ot ? `<div class="muted">Peso: <b class="num">${esc(D.p.weight || "—")} kg</b> · Talla: <b class="num">${esc(D.p.height || "—")} cm</b></div>` : `<div class="muted">Campo Hb (valor observado, sin ajustar): <b class="num">${C.f1(hisHb(D))} g/dL</b> · Peso: <b class="num">${esc(D.p.weight || "—")} kg</b> · Talla: <b class="num">${esc(D.p.height || "—")} cm</b></div>`}
-        ${rows.length ? `<div class="tablewrap"><table><thead><tr><th>Diagnóstico o actividad</th><th>Tipo</th><th>Lab</th><th>Código</th></tr></thead>
-          <tbody>${rows.map((x) => `<tr><td>${esc(x.text)}</td><td>${x.type}</td><td class="code">${x.lab || "—"}</td><td class="code">${x.code}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Seleccione al menos un diagnóstico o actividad.</p>`}
+        ${rows.length ? `<div class="tablewrap"><table class="his-res"><thead><tr><th>Diagnóstico o actividad</th><th>Tipo</th><th>Lab</th><th>Código</th><th><span class="vh">Eliminar</span></th></tr></thead>
+          <tbody>${rows.map((x) => `<tr><td>${esc(x.text)}</td><td>${x.type}</td><td class="code">${x.lab || "—"}</td><td class="code">${x.code}</td><td class="del"><button type="button" class="btn small his-del" data-act="his-del" data-code="${esc(x.code)}" aria-label="Eliminar ${esc(x.code)} del HIS" title="Eliminar ${esc(x.code)}">✕</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Seleccione al menos un diagnóstico o actividad.</p>`}
         <div class="actions"><button class="btn primary" data-act="copy-his">Copiar resumen</button></div>
       </div>
       <p class="muted">Las actividades y procedimientos se registran con tipo de diagnóstico D. El manual no asigna código propio al frotis sanguíneo ni a la consulta médica general: use el de su catálogo HIS. Valide con el área de estadística de su establecimiento.</p>
@@ -4805,6 +4810,21 @@ const HBFua = (() => {
   function editEvent(i) { const d = draftFromEvent(i); if (!d) return; draft = d; render(false); window.scrollTo(0, $("summary").offsetTop); }
 
   /* ===== HIS guardado en cada atención ===== */
+  // Quitar un código de la tabla «Resumen para transcribir» (y del HIS guardado de la atención)
+  function hisDel(code) {
+    const p = cur; if (!p) return;
+    const h = p.his, r = hisResolved(derive(p)), labCode = (k) => (C.LABS.find((l) => l[0] === k) || [])[2];
+    if (r.dx === code) { h.dx = ""; }
+    else if (r.hbMethod === code) h.hbMethod = "";
+    else if ((h.labs || []).some((k) => labCode(k) === code)) h.labs = h.labs.filter((k) => labCode(k) !== code);
+    else if (r.supp === code) h.supp = "";
+    else if ((h.acts || []).includes(code)) h.acts = h.acts.filter((x) => x !== code);
+    else { const i = (h.otros || []).findIndex((o) => o && o.code === code); if (i < 0) return; h.otros.splice(i, 1); }
+    const ev = p.events.find((e) => e.id === p.hisFor);
+    if (ev) { ev.his = hisSnapshot(p); if (ev.dxOtros) ev.dxOtros = ev.dxOtros.filter((o) => !(o && o.code === code) || (h.otros || []).some((x) => x.code === code)); }
+    Store.save(p); render(true);
+    toast(code + " eliminado del HIS" + (ev ? " del " + fmtDate(ev.date) : "") + ".");
+  }
   function hisSnapshot(p) {
     let rows = []; try { rows = C.hisRows(hisResolved(derive(p))); } catch (e) { rows = []; }
     return Object.assign(clone(p.his), { rows, saved: C.today() });
@@ -5214,6 +5234,7 @@ const HBFua = (() => {
       const ev = cur.events.find((e) => e.id === cur.hisFor); if (!ev) return;
       ev.his = hisSnapshot(cur); Store.save(cur); render(true); toast("HIS del " + fmtDate(ev.date) + " guardado en la ficha del paciente.");
     }
+    else if (a === "his-del") { const code = b.dataset.code; confirmBox("¿Eliminar " + code + " del HIS?", "Eliminar", () => hisDel(code)); }
     else if (a === "his-pick") { hisLoad(+b.dataset.i); render(false); window.scrollTo(0, 0); }
     else if (a === "historia") printHistoria();
     else if (a === "dm-save") {

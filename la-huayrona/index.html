@@ -778,7 +778,7 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 <div class="modal" id="modal" hidden><div id="modal-body" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <input type="file" id="imp" accept=".json,application/json" hidden>
-<input type="file" id="imp-cuadro" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<input type="file" id="imp-cuadro" hidden>
 
 <script id="logic">
 /* Lógica clínica: funciones puras, sin DOM. Fuentes: NTS 213-MINSA/DGIESP-2024 (RM 251-2024, RM 429-2024)
@@ -3240,6 +3240,7 @@ const HBFua = (() => {
     async function onFile(f) {
       $("modal-body").innerHTML = `<h2>Leyendo ${esc(f.name)}…</h2><p class="muted">Un Excel grande puede tardar unos segundos.</p>`; $("modal").hidden = false;
       let P;
+      if (!/\.xlsx$/i.test(f.name || "")) { $("modal-body").innerHTML = `<h2>Elija el Excel del cuadro</h2><p>«${esc(f.name)}» no es un archivo .xlsx. Elija el cuadro del establecimiento guardado en Excel (.xlsx). Para un respaldo de la app (.json) use Restaurar respaldo.</p><div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`; $("m-no").onclick = closeModal; return; }
       try { P = parse(await readXlsx(await f.arrayBuffer()), f.name); }
       catch (e) { $("modal-body").innerHTML = `<h2>No se pudo leer el archivo</h2><p>${esc(e && e.message ? e.message : String(e))}</p><div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`; $("m-no").onclick = closeModal; return; }
       const list = Store.list().filter((p) => !p.example), ya = P.list.filter((r) => findMatch(r, list)).length;

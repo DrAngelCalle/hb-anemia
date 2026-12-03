@@ -9,7 +9,7 @@
   "use strict";
   const DS = document.documentElement.dataset;
   if (window.AndroidBridge || DS.standalone !== "1" || DS.fixed !== "1") return;
-  const PUB = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEpBkN+liNykbXGkKRr2bAZp4q9Ye2IbSvrtUiqchOoK93vM9saOfC5IHTS1fnE5HNxT4/r2gXthjymFWv0gJmw==";
+  const PUB = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0AYRf7BM1TfrRFLHAuy18MyXF7U3jrs+L1O7C7Ci+7CvsCyZX/a1RMUyf5fYRk3OTAq4AE3CSlJ2VtXtL9jRQQ==";
   const APPS = { limanorte: "HBLN", limacentro: "HBLC", nutricion: "HBNU", huayrona: "ACLH" }, APP = APPS[DS.profile] || "HBLN";
   const A = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
   const ls = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin acceso */ } } };

@@ -12,3 +12,10 @@ clave con su generador privado; la clave sirve solo para ese navegador y esa app
 Datos: los pacientes se guardan solo en el navegador de cada equipo, por separado para
 cada app. Exporte respaldos desde Ajustes. Borrar los datos del sitio en el navegador
 borra también la clave y los pacientes.
+
+ANEMIA CS LA HUAYRONA (app independiente)
+la-huayrona/index.html  Anemia CS La Huayrona (CS La Huayrona, San Juan de Lurigancho)
+                        Direccion: https://drangelcalle.github.io/hb-anemia/la-huayrona/
+No aparece en la portada de las apps HB. Guarda sus pacientes aparte de las apps HB y usa
+su propio codigo de app para las claves (ACLH). Incluye importar y exportar el cuadro del
+establecimiento (Excel) y la lista de seguimiento.

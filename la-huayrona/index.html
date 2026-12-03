@@ -739,6 +739,8 @@ nav.tabs.sub button { min-width: 44px; padding-left: 4px; padding-right: 4px; fo
 .tipo-np .btn small { font-weight: 400; color: inherit; opacity: .9; font-size: .85em; }
 /* v2.30: cuadro del establecimiento (importar, exportar y lista de seguimiento) */
 .tw { overflow-x: auto; }
+.sev-txt { color: var(--sev, #b3261e); }
+ul.rowlist small { line-height: 1.45; }
 table.mini { border-collapse: collapse; width: 100%; font-size: .85em; }
 table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--line, #ddd); text-align: left; }
 /* v2.29: quitar un código del resumen del HIS */
@@ -3101,7 +3103,16 @@ const HBFua = (() => {
       const dni = first(/^DNI/);
       let hc = first("HC", "H.C", "H. C.", "HISTORIA_CLINICA", "HISTORIA CLINICA", "N HC");
       if (hc < 0 && dni > 0 && /^\d+$/.test(hs[dni - 1])) hc = dni - 1;   // PREVENTIVO: la columna de HC lleva un número como título
-      const ent = [];
+      const ent = [], prog = [];
+      hs.forEach((h, i) => {
+        const m = /^FECHA (\d)\D{0,3} ?TLM/.exec(h);
+        if (m) prog.push({ tipo: "tlm", label: (m[1] === "1" ? "1.er" : m[1] + ".°") + " telemonitoreo (programado en el cuadro)", plan: i, hecho: [i + 1, i + 2] });
+        if (h === "DESDE" && hs[i + 1] === "HASTA") {
+          const done = [i + 2, i + 3].filter((j) => /^(POR|VISITO|VISITÓ)$/.test(hs[j] || ""));
+          const n = prog.filter((x) => x.tipo === "visita").length + 1;
+          prog.push({ tipo: "visita", label: "Visita domiciliaria " + n + " programada en el cuadro", desde: i, hasta: i + 1, hecho: done });
+        }
+      });
       for (let k = 1; k <= 6; k++) { const i = hs.findIndex((h, j) => h === String(k) && j > Math.max(dni, 0)); if (i >= 0) ent.push(i); }
       return {
         pat: first("PATERNO", "APELLIDO_PATERNO_PACIENTE", "APELLIDO PATERNO", "APELLIDO P.", "APELLIDO"),
@@ -3112,7 +3123,7 @@ const HBFua = (() => {
         seg: first("SEGURO"), pad: first("PADRON"), sector: first("SECTOR"),
         anio: first("H", "ANO", "AÑO"), mes: first("MES", "MES 4 MESES"), dia: first("DIA"), tec: first("TECNICA"),
         hb: first("HB"), tz: all(/^TAMIZAJE ?\d$/).slice(0, 5), cond: first("CONDICION"), pr: first(/^PR\b/), ta: first("TA"),
-        fer: first("FERRITINA"), obs: first("OBSERVACIONES"), ent,
+        fer: first("FERRITINA"), obs: first("OBSERVACIONES"), ent, prog,
         hb6: first("HB 6M"), hb3: first(/^HB A LOS 3/), prod: first("SULFATO O MICRONUTRIENTE"), ini: first("INICIO DE LOS 6M", "INICIO DE LOS 1M", "INICIO DE HIERRO")
       };
     }
@@ -3169,7 +3180,14 @@ const HBFua = (() => {
           else { addHb(g(r, M.hb6), "Hb 6 meses"); addHb(g(r, M.hb3), "Hb a los 3 meses"); }
           // Si el 1.er tamizaje repite la Hb inicial, se cuenta una sola vez
           if (kind === "anemia" && rec.hbs.length > 1 && rec.hbs[0].src === "Hb inicial" && rec.hbs[1].src === "Tamizaje 1" && rec.hbs[0].v === rec.hbs[1].v) rec.hbs.splice(1, 1);
-          M.ent.forEach((i) => { const d = dateOf(r[i]); if (d && d <= t && (!dob || d >= dob)) rec.ent.push(d); });
+          rec.sf = 0;
+          M.ent.forEach((i, k) => { const d = dateOf(r[i]); if (d && d <= t && (!dob || d >= dob)) { rec.ent.push(d); rec.sf = k + 1; } });
+          rec.prog = [];
+          M.prog.forEach((x) => {
+            const hecho = x.hecho.some((j) => r[j] && String(r[j].v).trim() && !/^(NO|-|0)$/i.test(String(r[j].v).trim()));
+            if (x.tipo === "tlm") { const d = dateOf(r[x.plan]); if (d) rec.prog.push({ tipo: "tlm", label: x.label, desde: d, hasta: C.addDays(d, 7), hecho }); }
+            else { const a = dateOf(r[x.desde]), b = dateOf(r[x.hasta]); if (a && b && b >= a) rec.prog.push({ tipo: "visita", label: x.label, desde: a, hasta: b, hecho }); }
+          });
           recs.push(rec);
         }
         stat.hojas.push({ name: sh.name, kind, n });
@@ -3184,7 +3202,7 @@ const HBFua = (() => {
         ["dni", "hc", "sex", "tel", "dir", "seg", "pad", "sector", "prod"].forEach((f) => { if (!o[f] && r[f]) o[f] = r[f]; });
         const newer = (r.kind === "anemia" && o.kind !== "anemia") || (r.kind === o.kind && (r.ini || "") > (o.ini || ""));
         if (r.kind === "anemia" && r.ini && !o.episodios.includes(r.ini)) o.episodios.push(r.ini);
-        if (newer) ["kind", "ini", "tec", "cond", "pr", "ta", "fer", "obs", "hbs", "ent"].forEach((f) => { o[f] = r[f]; });
+        if (newer) ["kind", "ini", "tec", "cond", "pr", "ta", "fer", "obs", "hbs", "ent", "sf", "prog"].forEach((f) => { o[f] = r[f]; });
       });
       const out = [];
       Array.from(by.values()).forEach((r) => {
@@ -3194,7 +3212,7 @@ const HBFua = (() => {
         r.hojas.forEach((h) => { if (!x.hojas.includes(h)) x.hojas.push(h); });
         r.episodios.forEach((e) => { if (!x.episodios.includes(e)) x.episodios.push(e); });
         ["dni", "hc", "sex", "tel", "dir", "seg", "pad", "sector", "prod"].forEach((f) => { if (!x[f] && r[f]) x[f] = r[f]; });
-        if ((r.kind === "anemia" && x.kind !== "anemia") || (r.kind === x.kind && (r.ini || "") > (x.ini || ""))) ["kind", "ini", "tec", "cond", "pr", "ta", "fer", "obs", "hbs", "ent"].forEach((f) => { x[f] = r[f]; });
+        if ((r.kind === "anemia" && x.kind !== "anemia") || (r.kind === x.kind && (r.ini || "") > (x.ini || ""))) ["kind", "ini", "tec", "cond", "pr", "ta", "fer", "obs", "hbs", "ent", "sf", "prog"].forEach((f) => { x[f] = r[f]; });
       });
       return { fileName, stat, list: out, fixes, bads };
     }
@@ -3209,7 +3227,7 @@ const HBFua = (() => {
     function segOf(s) { return /ESSALUD|ESSLUD|ESALUD/.test(s) ? "EsSalud" : /CANCEL|NO SIS|^NO$|^N\.? ?S/.test(s) ? "Sin seguro" : /SIS|^SI$/.test(s) ? "SIS" : ""; }
     function cuadroOf(r, fileName) {
       return { fuente: fileName, importado: C.today(), hojas: r.hojas, tipo: r.kind, inicio: r.ini, episodios: r.episodios.sort(), tecnica: r.tec, sector: r.sector, condicion: r.cond, pr: r.pr, ta: r.ta,
-        ferritina: r.fer, obs: r.obs, producto: r.prod, hbs: r.hbs, entregas: r.ent.slice().sort() };
+        ferritina: r.fer, obs: r.obs, producto: r.prod, hbs: r.hbs, entregas: r.ent.slice().sort(), sf: r.sf || 0, prog: r.prog || [] };
     }
     function apply(P, todos) {
       const list = Store.list().filter((p) => !p.example), res = { nuevos: 0, actualizados: 0 };
@@ -3223,8 +3241,10 @@ const HBFua = (() => {
             hb: hb0 && hbDate && hbDate <= C.today() ? String(hb0.v) : "", hbDate: hb0 && hbDate && hbDate <= C.today() ? hbDate : "", modalidad: "intramural" });
           list.push(p); res.nuevos++;
         } else {
-          [["dni", r.dni], ["hc", r.hc], ["dob", r.dob], ["phone1", r.tel], ["address", r.dir], ["padron", r.pad]].forEach(([k, v]) => { if (v && !String(p[k] || "").trim()) p[k] = v; });
-          if (!p.seguro && segOf(r.seg)) p.seguro = segOf(r.seg);
+          // Identificación y contacto: manda el cuadro (datos actualizados del establecimiento)
+          [["dni", r.dni], ["hc", r.hc], ["phone1", r.tel], ["address", r.dir], ["padron", r.pad]].forEach(([k, v]) => { if (v) p[k] = v; });
+          if (segOf(r.seg)) p.seguro = segOf(r.seg);
+          [["dob", r.dob], ["sex", r.sex]].forEach(([k, v]) => { if (v && !String(p[k] || "").trim()) p[k] = v; });
           if (!String(p.altitude || "").trim() && P.alt) p.altitude = P.alt;
           if (C.num(p.hb) == null && hb0 && hbDate && hbDate <= C.today()) { p.hb = String(hb0.v); p.hbDate = hbDate; }
           res.actualizados++;
@@ -3255,7 +3275,7 @@ const HBFua = (() => {
         <label class="check" for="m-todos" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="m-todos" checked style="margin-top:4px"><span>Registrar a todos, también a los ${nMay} de 36 meses o más y a los ${nSin} sin fecha de nacimiento. Estos no entran en la lista de seguimiento (la norma los sigue hasta los 35 meses), pero quedan con su ficha.</span></label>
         <ul>
           <li><b>${P.list.length - ya}</b> son nuevos: se crea su ficha.</li>
-          <li><b>${ya}</b> ya están en la app: solo se completan los datos vacíos y se agrega lo del cuadro. Nada de lo que usted registró se sobrescribe.</li>
+          <li><b>${ya}</b> ya están en la app: se actualizan DNI, historia clínica, teléfono, dirección, seguro y padrón con los del cuadro y se agrega lo demás. Las atenciones y Hb que usted registró en la app no se tocan.</li>
           <li>Si un niño está en varias hojas o varias veces, queda una sola ficha.</li>
         </ul>
         <p class="muted">Hojas leídas: ${P.stat.hojas.map((h) => esc(h.name) + " (" + h.n + ")").join(" · ") || "ninguna"}</p>
@@ -3374,7 +3394,7 @@ const HBFua = (() => {
           <div class="tile"><span class="lab">Al día con la norma</span><span class="val">${R.alDia} <small>de ${R.total}</small></span>${meter(R.alDia, R.total)}<small>sin acciones vencidas ni alertas</small></div>
         </div>
         <div class="tiles">${GRUPOS.map(([k, t]) => `<div class="tile"><span class="lab">${esc(t)}</span><span class="val">${L[k].length}</span></div>`).join("")}</div>
-        <div class="actions"><button class="btn primary" data-act="cuadro-seg">Ver a quiénes atender (${tot}) →</button><button class="btn" data-act="cuadro-exp">Exportar el cuadro</button></div></section>`;
+        <div class="actions"><button class="btn primary" data-act="cuadro-plan">Plan del día →</button><button class="btn" data-act="cuadro-sf">Pacientes por SF y citas</button><button class="btn" data-act="cuadro-seg">Alertas de la norma (${tot})</button><button class="btn" data-act="cuadro-exp">Exportar el cuadro</button></div></section>`;
     }
     function listModal() {
       const L = seguimiento();
@@ -3383,6 +3403,118 @@ const HBFua = (() => {
       $("modal").hidden = false; $("m-no").onclick = closeModal;
       $("modal-body").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
     }
+    /* ---------- Entregas de hierro (SF1 a SF6) y citas ---------- */
+    const CITA_DIAS = 30, ABANDONO_DIAS = 90;
+    function sfInfo(p, t) {
+      const c = p.cuadro || {}, app = (p.events || []).filter((e) => e.entrega && e.entrega.dias > 0).map((e) => ({ date: e.date, dias: e.entrega.dias }));
+      const cu = (c.entregas || []).filter((d) => !app.some((e) => e.date === d)).map((d) => ({ date: d, dias: CITA_DIAS }));
+      const L = cu.concat(app).filter((e) => C.parseDate(e.date) && e.date <= t).sort((a, b) => (a.date < b.date ? -1 : 1));
+      // En tratamiento cuentan las entregas del esquema vigente
+      const from = p.mode === "treatment" ? ((c.inicio || p.start || "") > "" ? C.addDays(c.inicio || p.start, -10) : "") : "";
+      const V = from ? L.filter((e) => e.date >= from) : L;
+      const n = Math.max(V.length, c.sf && !app.length ? c.sf : 0);
+      if (!V.length) return { n: 0, last: "", cita: "", dias: null };
+      let end = V[0].date; V.forEach((e) => { const st = e.date > end ? e.date : end; end = C.addDays(st, e.dias); });
+      const last = V[V.length - 1].date, cita = end;
+      return { n, last, cita, dias: C.daysBetween(t, cita) };
+    }
+    function grupoDe(p, t) {
+      if (p.example || !isChild(p)) return null;
+      const E = estadoNino(p, t);
+      if (["recuperado", "alta", "traslado"].includes(E.est)) return null;
+      const trat = paqOf(p) === "" && p.mode === "treatment";
+      const prev = paqOf(p) === "prev" || p.mode === "prevention";
+      if (!trat && !prev) return null;
+      const I = sfInfo(p, t);
+      if (I.n >= 6 && I.dias != null && I.dias < -60) return null;   // terminó las 6 entregas hace tiempo
+      return { g: trat ? "an" : "pr", I, E };
+    }
+    const fila = (p, I, extra) => {
+      const a = C.ageAt(p.dob, C.today()), c = p.cuadro || {};
+      const cita = I.dias == null ? `<span class="muted">sin entregas registradas</span>`
+        : I.dias > 0 ? `Cita en <b>${I.dias}</b> ${I.dias === 1 ? "día" : "días"} (${fmtDate(I.cita)})` : I.dias === 0 ? `<b>Cita hoy</b>` : `<b class="sev-txt">No asistió: ${-I.dias} ${I.dias === -1 ? "día" : "días"}</b> desde su cita del ${fmtDate(I.cita)}`;
+      const datos = [p.dni ? "DNI " + p.dni : "sin DNI", p.hc ? "HC " + p.hc : "", a ? C.ageLabel(a) : "", p.phone1 ? "Tel. " + p.phone1 : "sin teléfono", c.sector ? "Sector " + c.sector : "", p.address || ""].filter(Boolean).map(esc).join(" · ");
+      return `<li>${openBtn(p)}${I.n ? " · SF" + Math.min(I.n, 6) + (I.last ? " el " + fmtDate(I.last) : "") : ""}<br><small class="muted">${datos}</small><br><small>${cita}${extra ? " · " + extra : ""}</small></li>`;
+    };
+    function porSF() {
+      const t = C.today(), G = { an: {}, pr: {} };
+      Store.list().forEach((p) => {
+        const x = grupoDe(p, t); if (!x) return;
+        const { I } = x, k = I.dias != null && I.dias < -ABANDONO_DIAS && I.n < 6 ? "aband" : x.E.est === "abandono" && I.dias == null ? "aband" : I.n === 0 ? "sf0" : "sf" + Math.min(I.n, 6);
+        (G[x.g][k] = G[x.g][k] || []).push({ p, I });
+      });
+      Object.values(G).forEach((o) => Object.values(o).forEach((a) => a.sort((x, y) => (x.I.dias == null ? 1e6 : x.I.dias) - (y.I.dias == null ? 1e6 : y.I.dias))));
+      return G;
+    }
+    const SUB = [["sf1", "SF1"], ["sf2", "SF2"], ["sf3", "SF3"], ["sf4", "SF4"], ["sf5", "SF5"], ["sf6", "SF6 (completó las 6 entregas: control de Hb y alta)"], ["aband", "Abandonaron: más de 3 meses sin acudir a su cita"], ["sf0", "Sin entrega registrada en el cuadro ni en la app"]];
+    function sfModal() {
+      const G = porSF(), tot = (o) => Object.values(o).reduce((s, a) => s + a.length, 0);
+      const grupo = (k, titulo) => `<h3>${titulo} (${tot(G[k])})</h3>${SUB.filter(([s]) => G[k][s] && G[k][s].length).map(([s, t]) => {
+        const L = G[k][s], fal = L.filter((x) => x.I.dias != null && x.I.dias < 0).length;
+        return `<details ${s === "aband" || s === "sf0" ? "" : "open"}><summary><b>${esc(t)}</b> · ${L.length} ${L.length === 1 ? "niño" : "niños"}${s !== "aband" && fal ? ` · <span class="sev-txt">${fal} no asistieron</span>` : ""}</summary><ul class="rowlist">${L.map((x) => fila(x.p, x.I)).join("")}</ul></details>`;
+      }).join("") || `<p class="muted">Ninguno.</p>`}`;
+      $("modal-body").innerHTML = `<h2>Pacientes por entrega de hierro (SF)</h2>
+        <p class="muted">Niños menores de 36 meses. La cita es cuando se acaba el hierro de la última entrega (${CITA_DIAS} días por entrega del cuadro). Dentro de cada SF, primero los que no asistieron.</p>
+        ${grupo("an", "Pacientes con diagnóstico de anemia")}${grupo("pr", "Pacientes en suplementación preventiva")}
+        <div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`;
+      $("modal").hidden = false; $("m-no").onclick = closeModal;
+      $("modal-body").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
+    }
+
+    /* ---------- Plan de seguimiento del día: a quién citar, telemonitorear y visitar ---------- */
+    function planDia(d) {
+      const P = { visita: [], tlm: [], citar: [] };
+      Store.list().forEach((p) => {
+        if (p.example || !isChild(p)) return;
+        const E = estadoNino(p, d); if (["recuperado", "alta", "traslado"].includes(E.est)) return;
+        const I = sfInfo(p, d), evs = p.events || [], c = p.cuadro || {};
+        const hechoEn = (tipos, a, b) => evs.some((e) => tipos.includes(e.type) && e.date >= a && e.date <= b);
+        // Citas de entrega
+        const enSeg = (E.activo || E.prev) && I.dias != null && I.n < 6;
+        if (enSeg && I.dias >= 0 && I.dias <= 2) P.citar.push({ p, I, why: I.dias === 0 ? "Su cita de SF" + (I.n + 1) + " es hoy: confirmar asistencia" : "Recordar su cita de SF" + (I.n + 1) + " (" + fmtDate(I.cita) + ")", k: I.dias });
+        if (enSeg && I.dias < 0 && I.dias >= -7) P.citar.push({ p, I, why: "No asistió a su cita de SF" + (I.n + 1) + ": llamar y reprogramar", k: I.dias });
+        if (enSeg && I.dias < -7 && I.dias >= -30 && !hechoEn(["Visita domiciliaria"], I.cita, d)) P.visita.push({ p, I, why: "Inasistencia: " + -I.dias + " días sin acudir a su cita de SF" + (I.n + 1), k: I.dias });
+        // Esquema de la norma
+        agenda(p, E, d).filter((x) => (x.when === "venc" && x.d <= 7) || (x.when === "semana" && x.d <= 2)).forEach((x) => {
+          if (x.kind === "hb") P.citar.push({ p, I, why: x.label + (x.when === "venc" ? " vencido hace " + x.d + " días" : "") + ": citar para el dosaje", k: x.when === "venc" ? -x.d : x.d });
+          else if (/^1\.ª visita domiciliaria$/.test(x.label)) P.visita.push({ p, I, why: x.label + " (norma)" + (x.when === "venc" ? ", vencida hace " + x.d + " días" : ""), k: x.when === "venc" ? -x.d : x.d });
+          else P.tlm.push({ p, I, why: x.label + (x.when === "venc" ? ", vencido hace " + x.d + " días" : x.d > 0 ? " desde el " + fmtDate(x.date) : ""), k: x.when === "venc" ? -x.d : x.d });
+        });
+        if (E.activo && E.dIni >= 7 && E.dIni <= 15 && !hechoEn(VIS.slice(1), p.start, d)) P.tlm.push({ p, I, why: "Telemonitoreo de los días 7 a 15 (día " + E.dIni + ")", k: E.dIni - 15 });
+        // Programado en el cuadro
+        (c.prog || []).forEach((x) => {
+          if (x.hecho || C.daysBetween(d, x.desde) > 2 || C.daysBetween(x.hasta, d) > 7) return;
+          const tipos = x.tipo === "tlm" ? VIS.slice(1) : ["Visita domiciliaria"];
+          if (hechoEn(tipos, C.addDays(x.desde, -10), d)) return;
+          (x.tipo === "tlm" ? P.tlm : P.visita).push({ p, I, why: x.label + (x.hasta < d ? ", venció el " + fmtDate(x.hasta) : " hasta el " + fmtDate(x.hasta)), k: C.daysBetween(d, x.hasta) });
+        });
+        if (!E.activo && !hbSeries(p).length && E.m >= 6 && E.m <= 8) P.citar.push({ p, I, why: "Cumplió " + E.m + " meses sin dosaje de Hb: citar para el tamizaje", k: 0 });
+      });
+      // Un renglón por niño en cada lista
+      Object.keys(P).forEach((k) => {
+        const by = new Map(); P[k].forEach((x) => { const o = by.get(x.p.id); if (o) { if (!o.why.includes(x.why)) o.why += "; " + x.why; o.k = Math.min(o.k, x.k); } else by.set(x.p.id, Object.assign({}, x)); });
+        P[k] = Array.from(by.values()).sort((a, b) => a.k - b.k);
+      });
+      // Visitas agrupadas por sector para armar la ruta
+      P.visita.sort((a, b) => String((a.p.cuadro || {}).sector || "zzz").localeCompare(String((b.p.cuadro || {}).sector || "zzz"), "es", { numeric: true }) || a.k - b.k);
+      return P;
+    }
+    let planFecha = "";
+    function planModal() {
+      const d = planFecha || C.today(), P = planDia(d);
+      const lista = (k, titulo, vacio) => `<h3>${titulo} (${P[k].length})</h3>${P[k].length ? `<ul class="rowlist">${P[k].map((x) => fila(x.p, x.I, esc(x.why))).join("")}</ul>` : `<p class="muted">${vacio}</p>`}`;
+      $("modal-body").innerHTML = `<h2>Plan de seguimiento del día</h2>
+        <div class="grid"><label class="field" for="plan-d"><span>Día</span><input type="date" id="plan-d" value="${d}"></label></div>
+        <p class="muted">Lo que toca este día según los esquemas de la NTS 213, las entregas de hierro (SF) y lo programado en el cuadro: citas de hoy a 2 días, inasistencias de hasta 7 días (llamar) o de 8 a 30 días (visitar), controles y telemonitoreos con ventana abierta o vencidos hace 7 días como máximo. Lo más atrasado está en Alertas de la norma y en Pacientes por SF. Al registrar la atención en la app, el niño sale de la lista.</p>
+        ${lista("citar", "Citar o llamar", "Nadie a quien citar este día.")}
+        ${lista("tlm", "Telemonitoreo", "Ningún telemonitoreo para este día.")}
+        ${lista("visita", "Visitas domiciliarias (ordenadas por sector)", "Ninguna visita para este día.")}
+        <div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`;
+      $("modal").hidden = false; $("m-no").onclick = () => { planFecha = ""; closeModal(); };
+      $("plan-d").onchange = (e) => { if (C.parseDate(e.target.value)) { planFecha = e.target.value; planModal(); } };
+      $("modal-body").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => { planFecha = ""; closeModal(); }));
+    }
+
     // Franja superior sin metas: niños al día
     function hdr() { const L = seguimiento(), R = L.resumen; return { txt: `<b>${R.total}</b> niños en seguimiento`, pace: R.alDia + " al día · " + L.venc.length + " con acciones vencidas · " + L.semana.length + " para esta semana", frac: R.total ? R.alDia / R.total : 0 }; }
 
@@ -3467,7 +3599,7 @@ const HBFua = (() => {
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
       toast("Cuadro exportado: " + R.an.length + " niños en ANEMIA y " + R.pr.length + " en PREVENTIVO.");
     }
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -5741,6 +5873,8 @@ const HBFua = (() => {
     else if (a === "cuadro-imp") Cuadro.pick();
     else if (a === "cuadro-exp") Cuadro.exportar();
     else if (a === "cuadro-seg") Cuadro.listModal();
+    else if (a === "cuadro-sf") Cuadro.sfModal();
+    else if (a === "cuadro-plan") Cuadro.planModal();
     else if (a === "restore") confirmBox("¿Restaurar un respaldo? Los pacientes del archivo se suman a los de este equipo; si un paciente está en ambos, queda la versión más reciente. Antes se guarda una copia del estado actual.", "Elegir archivo", () => $("imp").click());
     else if (a === "retry") Store.retry();
     else if (a === "his-save") {
@@ -5808,7 +5942,9 @@ const HBFua = (() => {
         ${item('data-act="restore" id="mas-restore"', '<path d="M12 20V9M7.5 13.5 12 9l4.5 4.5"/><path d="M5 5h14"/>', "Restaurar respaldo", "Pide confirmación antes de elegir el archivo")}
         ${C.prof().cuadro ? `${item('data-act="cuadro-imp" id="mas-cuadro-imp"', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M9.5 4v16M12 13v5M10 16l2 2 2-2"/>', "Importar cuadro del establecimiento", "Excel de anemia y suplementación (.xlsx)")}
         ${item('data-act="cuadro-exp" id="mas-cuadro-exp"', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M9.5 4v16M12 18v-5M10 15l2-2 2 2"/>', "Exportar cuadro del establecimiento", "Mismo formato, Hb como número")}
-        ${item('data-act="cuadro-seg" id="mas-cuadro-seg"', '<path d="M5 6h14M5 12h14M5 18h9"/><circle cx="18.5" cy="18" r="1.5"/>', "Lista de seguimiento", "Faltan al control, sin Hb, no responden, al límite")}` : ""}
+        ${item('data-act="cuadro-seg" id="mas-cuadro-seg"', '<path d="M5 6h14M5 12h14M5 18h9"/><circle cx="18.5" cy="18" r="1.5"/>', "Alertas de la norma", "Vencidos, sin Hb, no responden, al límite")}
+        ${item('data-act="cuadro-plan" id="mas-cuadro-plan"', '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>', "Plan del día", "A quién citar, telemonitorear y visitar")}
+        ${item('data-act="cuadro-sf" id="mas-cuadro-sf"', '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/>', "Pacientes por SF y citas", "Anemia y preventivo, SF1 a SF6, abandonos")}` : ""}
         ${item('data-act="route" data-to="ajustes" id="mas-ajustes"', '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/>', "Ajustes", "Activación, seguridad, FUA, laboratorio, correo diario y periodos")}
         <div class="actions"><button class="btn" id="m-no">Cerrar</button></div></div>`;
       $("modal").hidden = false; $("modal").classList.add("as-sheet");

@@ -3138,8 +3138,9 @@ const HBFua = (() => {
           const r = sh.rows[ri]; if (!r) continue;
           const pat = txt(g(r, M.pat)), nom = txt(g(r, M.nom)); if (!pat && !nom) continue;
           const dob = dateOf(g(r, M.dob));
-          if (!dob) { stat.sinFn++; continue; }
-          const age = C.ageAt(dob, t); if (!age || age.months >= 36 || dob > t) { stat.omit36++; continue; }
+          if (dob && dob > t) continue;
+          const age = dob ? C.ageAt(dob, t) : null, sinFn = !dob, mayor = !!age && age.months >= 36;
+          if (sinFn) stat.sinFn++; else if (mayor) stat.omit36++;
           n++;
           const clean = (x) => x.replace(/(^|\s)[-.*?]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
           const name = clean(pat + " " + txt(g(r, M.mat))) + (clean(nom) ? ", " + clean(nom) : "");
@@ -3147,17 +3148,17 @@ const HBFua = (() => {
           const sx = H(txt(g(r, M.sex)));
           const rec = { kind, hoja: sh.name, name: name.toUpperCase(), dni, hc: txt(g(r, M.hc)).replace(/\.0$/, ""), dob, sex: /^F/.test(sx) ? "F" : /^M/.test(sx) ? "M" : "",
             tel: txt(g(r, M.tel)).replace(/\.0$/, ""), dir: txt(g(r, M.dir)), seg: H(txt(g(r, M.seg))), pad: txt(g(r, M.pad)), sector: txt(g(r, M.sector)),
-            tec: txt(g(r, M.tec)), cond: txt(g(r, M.cond)), pr: txt(g(r, M.pr)), ta: txt(g(r, M.ta)), fer: txt(g(r, M.fer)), obs: txt(g(r, M.obs)), prod: txt(g(r, M.prod)), hbs: [], ent: [], ini: "" };
+            tec: txt(g(r, M.tec)), cond: txt(g(r, M.cond)), pr: txt(g(r, M.pr)), ta: txt(g(r, M.ta)), fer: txt(g(r, M.fer)), obs: txt(g(r, M.obs)), prod: txt(g(r, M.prod)), hbs: [], ent: [], ini: "", sinFn, mayor };
           // Fecha de inicio: año (columna h), mes y día del cuadro de anemia; o la columna de inicio del preventivo
           if (kind === "anemia") {
             const y = +txt(g(r, M.anio)), mi = MESES.indexOf(H(txt(g(r, M.mes))).replace("SEPTIEMBRE", "SETIEMBRE").split(" ")[0]), d = parseInt(txt(g(r, M.dia)), 10);
             if (y >= 2015 && y <= 2100 && mi >= 0 && d >= 1) rec.ini = iso(y, mi + 1, d);
-            else if (mi >= 0 && d >= 1) {   // sin año: el primer año en que el niño ya tenía 5 meses o más
+            else if (mi >= 0 && d >= 1 && dob) {   // sin año: el primer año en que el niño ya tenía 5 meses o más
               const min = C.addMonths(dob, 5);
               for (let yy = +dob.slice(0, 4); yy <= +t.slice(0, 4); yy++) { const x = iso(yy, mi + 1, d); if (x && x >= min && x <= t) { rec.ini = x; rec.iniEst = true; break; } }
             }
           } else rec.ini = dateOf(g(r, M.ini));
-          if (rec.ini && (rec.ini > t || rec.ini < dob)) rec.ini = "";
+          if (rec.ini && (rec.ini > t || (dob && rec.ini < dob))) rec.ini = "";
           const addHb = (c, src) => {
             const h = hbOf(c); if (!h) return;
             if (h.bad) { bads.push({ name: rec.name, hoja: sh.name, ref: c.ref, raw: h.raw, src }); return; }
@@ -3168,7 +3169,7 @@ const HBFua = (() => {
           else { addHb(g(r, M.hb6), "Hb 6 meses"); addHb(g(r, M.hb3), "Hb a los 3 meses"); }
           // Si el 1.er tamizaje repite la Hb inicial, se cuenta una sola vez
           if (kind === "anemia" && rec.hbs.length > 1 && rec.hbs[0].src === "Hb inicial" && rec.hbs[1].src === "Tamizaje 1" && rec.hbs[0].v === rec.hbs[1].v) rec.hbs.splice(1, 1);
-          M.ent.forEach((i) => { const d = dateOf(r[i]); if (d && d <= t && d >= dob) rec.ent.push(d); });
+          M.ent.forEach((i) => { const d = dateOf(r[i]); if (d && d <= t && (!dob || d >= dob)) rec.ent.push(d); });
           recs.push(rec);
         }
         stat.hojas.push({ name: sh.name, kind, n });
@@ -3210,9 +3211,9 @@ const HBFua = (() => {
       return { fuente: fileName, importado: C.today(), hojas: r.hojas, tipo: r.kind, inicio: r.ini, episodios: r.episodios.sort(), tecnica: r.tec, sector: r.sector, condicion: r.cond, pr: r.pr, ta: r.ta,
         ferritina: r.fer, obs: r.obs, producto: r.prod, hbs: r.hbs, entregas: r.ent.slice().sort() };
     }
-    function apply(P) {
+    function apply(P, todos) {
       const list = Store.list().filter((p) => !p.example), res = { nuevos: 0, actualizados: 0 };
-      P.list.forEach((r) => {
+      P.list.filter((r) => todos || (!r.sinFn && !r.mayor)).forEach((r) => {
         const trat = r.kind === "anemia", hb0 = r.hbs[0];
         const hbDate = r.ini || (!trat && C.parseDate(r.dob) ? C.addMonths(r.dob, 6) : "");
         let p = findMatch(r, list);
@@ -3245,15 +3246,17 @@ const HBFua = (() => {
       try { P = parse(await readXlsx(await f.arrayBuffer()), f.name); }
       catch (e) { $("modal-body").innerHTML = `<h2>No se pudo leer el archivo</h2><p>${esc(e && e.message ? e.message : String(e))}</p><div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`; $("m-no").onclick = closeModal; return; }
       const list = Store.list().filter((p) => !p.example), ya = P.list.filter((r) => findMatch(r, list)).length;
-      const nAn = P.list.filter((r) => r.kind === "anemia").length;
+      const men = P.list.filter((r) => !r.sinFn && !r.mayor), nMay = P.list.filter((r) => r.mayor).length, nSin = P.list.filter((r) => r.sinFn).length;
+      const nAn = men.filter((r) => r.kind === "anemia").length;
       const fx = P.fixes.slice(0, 40).map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(x.hoja)} ${esc(x.ref)}</td><td>${esc(x.raw)}</td><td><b>${C.f1(x.v)}</b></td></tr>`).join("");
       const bd = P.bads.slice(0, 20).map((x) => `<li>${esc(x.name)} · ${esc(x.hoja)} ${esc(x.ref)} (${esc(x.src)}): «${esc(x.raw)}»</li>`).join("");
       $("modal-body").innerHTML = `<h2>Importar el cuadro del establecimiento</h2>
-        <p><b>${P.list.length}</b> niños menores de 36 meses (${nAn} con tratamiento de anemia y ${P.list.length - nAn} de preventivo u otras hojas).</p>
+        <p><b>${P.list.length}</b> niños en el cuadro: <b>${men.length}</b> menores de 36 meses (${nAn} con tratamiento de anemia y ${men.length - nAn} de preventivo u otras hojas), <b>${nMay}</b> de 36 meses o más y <b>${nSin}</b> sin fecha de nacimiento.</p>
+        <label class="check" for="m-todos" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="m-todos" checked style="margin-top:4px"><span>Registrar a todos, también a los ${nMay} de 36 meses o más y a los ${nSin} sin fecha de nacimiento. Estos no entran en la lista de seguimiento (la norma los sigue hasta los 35 meses), pero quedan con su ficha.</span></label>
         <ul>
           <li><b>${P.list.length - ya}</b> son nuevos: se crea su ficha.</li>
           <li><b>${ya}</b> ya están en la app: solo se completan los datos vacíos y se agrega lo del cuadro. Nada de lo que usted registró se sobrescribe.</li>
-          <li>Se omiten ${P.stat.omit36} filas de niños de 36 meses o más y ${P.stat.sinFn} filas sin fecha de nacimiento.</li>
+          <li>Si un niño está en varias hojas o varias veces, queda una sola ficha.</li>
         </ul>
         <p class="muted">Hojas leídas: ${P.stat.hojas.map((h) => esc(h.name) + " (" + h.n + ")").join(" · ") || "ninguna"}</p>
         ${P.fixes.length ? `<details><summary><b>${P.fixes.length}</b> Hb estaban guardadas como fecha y se corrigieron</summary><div class="tw"><table class="mini"><thead><tr><th>Niño</th><th>Celda</th><th>En Excel</th><th>Hb</th></tr></thead><tbody>${fx}</tbody></table></div>${P.fixes.length > 40 ? `<p class="muted">y ${P.fixes.length - 40} más.</p>` : ""}</details>` : ""}
@@ -3261,11 +3264,12 @@ const HBFua = (() => {
         <label class="field" for="m-alt"><span>Altitud de residencia de estos niños (msnm)</span><input id="m-alt" inputmode="numeric" value="${esc(Store.meta().defAlt || "")}" placeholder="Ej.: 250"><small>Se usa para ajustar la Hb. Solo se coloca en las fichas que no la tienen.</small></label>
         <div class="actions"><button class="btn primary" id="m-yes" ${P.list.length ? "" : "disabled"}>Importar ${P.list.length} niños</button><button class="btn" id="m-no">Cancelar</button></div>`;
       $("m-no").onclick = closeModal;
+      $("m-todos").onchange = () => { $("m-yes").textContent = "Importar " + ($("m-todos").checked ? P.list.length : men.length) + " niños"; };
       $("m-yes").onclick = () => {
         const alt = $("m-alt").value.trim();
         if (alt !== "" && !(C.num(alt) >= 0 && C.num(alt) <= 5500)) { toast("Revise la altitud: un número entre 0 y 5500."); return; }
         P.alt = alt === "" ? "" : String(C.num(alt)); if (P.alt && !Store.meta().defAlt) Store.setMeta("defAlt", P.alt);
-        const R = apply(P); closeModal(); render(false); toast(R.nuevos + " fichas nuevas y " + R.actualizados + " completadas desde el cuadro."); };
+        const R = apply(P, $("m-todos").checked); closeModal(); render(false); toast(R.nuevos + " fichas nuevas y " + R.actualizados + " completadas desde el cuadro."); };
     }
 
     /* ---------- Datos que usa la lista y la exportación ---------- */
@@ -3422,7 +3426,7 @@ const HBFua = (() => {
     }
     function nameParts(p) { const n = HBFua.splitName(p.name); return [n.apP, n.apM, n.nombres]; }
     function exportRows() {
-      const kids = Store.list().filter((p) => !p.example && isChild(p)).sort((a, b) => ((a.cuadro && a.cuadro.inicio) || a.start || "") < ((b.cuadro && b.cuadro.inicio) || b.start || "") ? -1 : 1);
+      const kids = Store.list().filter((p) => !p.example && (isChild(p) || (p.cuadro && !isOtro(p) && paqOf(p) !== "gest" && !p.preg))).sort((a, b) => ((a.cuadro && a.cuadro.inicio) || a.start || "") < ((b.cuadro && b.cuadro.inicio) || b.start || "") ? -1 : 1);
       const an = [], pr = [];
       kids.forEach((p) => {
         const c = p.cuadro || {}, S = hbSeries(p), first = S[0], last = S.length > 1 ? S[S.length - 1] : null, est = p.estadoSeg || (paqOf(p) === "prev" ? "preventivo" : "en_tto");

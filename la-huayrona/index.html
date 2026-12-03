@@ -743,6 +743,55 @@ nav.tabs.sub button { min-width: 44px; padding-left: 4px; padding-right: 4px; fo
 ul.rowlist small { line-height: 1.45; }
 table.mini { border-collapse: collapse; width: 100%; font-size: .85em; }
 table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--line, #ddd); text-align: left; }
+/* v2.30: vista clara del plan del día y de pacientes por SF */
+.hz-home h2 { margin-top: 4px; }
+.hz-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 14px; }
+.hz-bt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 10px; font-size: 14px; line-height: 1.25; border-radius: 12px; border: 1px solid var(--line); background: var(--accent-soft); color: var(--ink); cursor: pointer; font: inherit; font-weight: 600; min-height: 88px; }
+.hz-bt .hz-n { font-size: 30px; line-height: 1.05; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.hz-bt-bad { background: var(--sev-soft); } .hz-bt-bad .hz-n, .hz-bad { color: var(--sev); }
+.hz-bt small { font-weight: 600; font-size: 12.5px; }
+.hz-head { position: sticky; top: -1px; z-index: 2; background: var(--surface); padding-bottom: 8px; display: flex; flex-direction: column; gap: 10px; }
+.hz-head h2 { margin: 0; }
+.hz-day { display: flex; align-items: center; gap: 8px; }
+.hz-ib { width: 42px; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.hz-ib svg, .hz-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hz-dl { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.hz-dl input { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
+.hz-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.hz-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.hz-tab b { font-size: 20px; line-height: 1.1; }
+.hz-tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.hz-q { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+.hz-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .hz-row .hz-q { flex: 1 1 220px; }
+.hz-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.hz-fchip { flex: none; display: flex; flex-direction: column; align-items: flex-start; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.hz-fchip b { font-size: 15px; } .hz-fchip small { font-size: 11.5px; color: var(--sev); font-weight: 600; }
+.hz-fchip { flex-direction: row; align-items: baseline; gap: 6px; }
+.hz-fchip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); } .hz-fchip[aria-pressed="true"] small { color: inherit; }
+.hz-fchip-bad[aria-pressed="true"] { background: var(--sev); border-color: var(--sev); color: #fff; }
+.hz-prog { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--muted); margin-top: 4px; }
+.hz-bar { flex: 1; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; } .hz-bar i { display: block; height: 100%; background: var(--ok); }
+.hz-help { font-size: 13.5px; color: var(--muted); margin: 8px 0; }
+.hz-empty { padding: 18px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; }
+.hz-sec { font-size: 14px; margin: 16px 0 6px; color: var(--muted); }
+.hz-pc { border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 12px; padding: 12px 12px 10px; margin: 8px 0; background: var(--surface); }
+.hz-pc p { margin: 3px 0; }
+.hz-late { border-left-color: var(--sev); } .hz-today, .hz-soon { border-left-color: var(--leve, #c99a06); } .hz-ok { border-left-color: var(--ok); }
+.hz-done { opacity: .55; }
+.hz-pc-top { display: flex; align-items: flex-start; gap: 8px; justify-content: space-between; }
+.hz-name { background: none; border: 0; padding: 0; text-align: left; font: inherit; font-size: 16px; font-weight: 700; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.hz-chip { flex: none; font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.hz-why { font-weight: 600; font-size: 14.5px; }
+.hz-st { font-size: 14px; font-weight: 600; }
+.hz-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.hz-late .hz-st { color: var(--sev); } .hz-late .hz-dot { background: var(--sev); }
+.hz-today .hz-dot, .hz-soon .hz-dot { background: var(--leve, #c99a06); } .hz-ok .hz-dot { background: var(--ok); }
+.hz-sub { font-weight: 400; color: var(--muted); font-size: 13px; }
+.hz-meta { font-size: 13px; color: var(--muted); }
+.hz-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hz-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.hz-ok[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+
 /* v2.29: quitar un código del resumen del HIS */
 .his-res td.del, .his-res th:last-child { width: 44px; padding: 0; text-align: center; }
 .his-res .his-del { min-width: 44px; min-height: 44px; padding: 0; color: var(--sev, #a33); }
@@ -3384,18 +3433,6 @@ const HBFua = (() => {
       ["sinDosaje", "Sin dosaje de Hb desde los 6 meses"], ["falta", "En tratamiento: faltaron a su control o entrega (más de 35 días)"], ["sinHb", "En tratamiento sin Hb de control"],
       ["noResp", "No responden: subieron menos de 1 g/dL y siguen con anemia"], ["alta", "Cumplen 6 meses y la Hb ya es normal: evaluar alta"],
       ["limite", "Preventivo con Hb al límite (10.5 a 10.9 g/dL)"], ["aband", "Abandonaron en el último año: rescatar"]];
-    function homeCard() {
-      if (!C.prof().cuadro || !Store.list().some((p) => p.cuadro || (!p.example && isChild(p)))) return "";
-      const L = seguimiento(), R = L.resumen, tot = GRUPOS.reduce((s, [k]) => s + L[k].length, 0);
-      return `<section class="card"><h2>Seguimiento de los niños según la NTS 213</h2>
-        <p class="muted">Todos los niños menores de 36 meses registrados. Cada lista sale de los esquemas de la norma (controles de Hb y visitas o telemonitoreo) y de lo registrado en la app y en el cuadro.</p>
-        <div class="tiles">
-          <div class="tile"><span class="lab">Niños en seguimiento</span><span class="val">${R.total}</span><small>${R.trat} en tratamiento · ${R.prev} en suplementación preventiva${R.recup ? " · " + R.recup + " recuperados o de alta" : ""}${R.sinPlan ? " · " + R.sinPlan + " sin esquema activo" : ""}</small></div>
-          <div class="tile"><span class="lab">Al día con la norma</span><span class="val">${R.alDia} <small>de ${R.total}</small></span>${meter(R.alDia, R.total)}<small>sin acciones vencidas ni alertas</small></div>
-        </div>
-        <div class="tiles">${GRUPOS.map(([k, t]) => `<div class="tile"><span class="lab">${esc(t)}</span><span class="val">${L[k].length}</span></div>`).join("")}</div>
-        <div class="actions"><button class="btn primary" data-act="cuadro-plan">Plan del día →</button><button class="btn" data-act="cuadro-sf">Pacientes por SF y citas</button><button class="btn" data-act="cuadro-seg">Alertas de la norma (${tot})</button><button class="btn" data-act="cuadro-exp">Exportar el cuadro</button></div></section>`;
-    }
     function listModal() {
       const L = seguimiento();
       $("modal-body").innerHTML = `<h2>A quiénes atender</h2><p class="muted">Un niño puede aparecer en más de una lista. Toque el nombre para abrir su ficha.</p>${GRUPOS.map(([k, t]) => `<h3>${esc(t)} (${L[k].length})</h3>${L[k].length ? `<ul class="rowlist">${L[k].slice(0, 80).map((x) => `<li>${openBtn(x.p)} · ${esc(x.why)}${x.p.phone1 ? " · " + esc(x.p.phone1) : ""}${x.p.cuadro && x.p.cuadro.sector ? " · " + esc(x.p.cuadro.sector) : ""}</li>`).join("")}</ul>${L[k].length > 80 ? `<p class="muted">y ${L[k].length - 80} más.</p>` : ""}` : `<p class="muted">Ninguno.</p>`}`).join("")}
@@ -3429,13 +3466,6 @@ const HBFua = (() => {
       if (I.n >= 6 && I.dias != null && I.dias < -60) return null;   // terminó las 6 entregas hace tiempo
       return { g: trat ? "an" : "pr", I, E };
     }
-    const fila = (p, I, extra) => {
-      const a = C.ageAt(p.dob, C.today()), c = p.cuadro || {};
-      const cita = I.dias == null ? `<span class="muted">sin entregas registradas</span>`
-        : I.dias > 0 ? `Cita en <b>${I.dias}</b> ${I.dias === 1 ? "día" : "días"} (${fmtDate(I.cita)})` : I.dias === 0 ? `<b>Cita hoy</b>` : `<b class="sev-txt">No asistió: ${-I.dias} ${I.dias === -1 ? "día" : "días"}</b> desde su cita del ${fmtDate(I.cita)}`;
-      const datos = [p.dni ? "DNI " + p.dni : "sin DNI", p.hc ? "HC " + p.hc : "", a ? C.ageLabel(a) : "", p.phone1 ? "Tel. " + p.phone1 : "sin teléfono", c.sector ? "Sector " + c.sector : "", p.address || ""].filter(Boolean).map(esc).join(" · ");
-      return `<li>${openBtn(p)}${I.n ? " · SF" + Math.min(I.n, 6) + (I.last ? " el " + fmtDate(I.last) : "") : ""}<br><small class="muted">${datos}</small><br><small>${cita}${extra ? " · " + extra : ""}</small></li>`;
-    };
     function porSF() {
       const t = C.today(), G = { an: {}, pr: {} };
       Store.list().forEach((p) => {
@@ -3447,20 +3477,6 @@ const HBFua = (() => {
       return G;
     }
     const SUB = [["sf1", "SF1"], ["sf2", "SF2"], ["sf3", "SF3"], ["sf4", "SF4"], ["sf5", "SF5"], ["sf6", "SF6 (completó las 6 entregas: control de Hb y alta)"], ["aband", "Abandonaron: más de 3 meses sin acudir a su cita"], ["sf0", "Sin entrega registrada en el cuadro ni en la app"]];
-    function sfModal() {
-      const G = porSF(), tot = (o) => Object.values(o).reduce((s, a) => s + a.length, 0);
-      const grupo = (k, titulo) => `<h3>${titulo} (${tot(G[k])})</h3>${SUB.filter(([s]) => G[k][s] && G[k][s].length).map(([s, t]) => {
-        const L = G[k][s], fal = L.filter((x) => x.I.dias != null && x.I.dias < 0).length;
-        return `<details ${s === "aband" || s === "sf0" ? "" : "open"}><summary><b>${esc(t)}</b> · ${L.length} ${L.length === 1 ? "niño" : "niños"}${s !== "aband" && fal ? ` · <span class="sev-txt">${fal} no asistieron</span>` : ""}</summary><ul class="rowlist">${L.map((x) => fila(x.p, x.I)).join("")}</ul></details>`;
-      }).join("") || `<p class="muted">Ninguno.</p>`}`;
-      $("modal-body").innerHTML = `<h2>Pacientes por entrega de hierro (SF)</h2>
-        <p class="muted">Niños menores de 36 meses. La cita es cuando se acaba el hierro de la última entrega (${CITA_DIAS} días por entrega del cuadro). Dentro de cada SF, primero los que no asistieron.</p>
-        ${grupo("an", "Pacientes con diagnóstico de anemia")}${grupo("pr", "Pacientes en suplementación preventiva")}
-        <div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`;
-      $("modal").hidden = false; $("m-no").onclick = closeModal;
-      $("modal-body").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
-    }
-
     /* ---------- Plan de seguimiento del día: a quién citar, telemonitorear y visitar ---------- */
     function planDia(d) {
       const P = { visita: [], tlm: [], citar: [] };
@@ -3499,21 +3515,150 @@ const HBFua = (() => {
       P.visita.sort((a, b) => String((a.p.cuadro || {}).sector || "zzz").localeCompare(String((b.p.cuadro || {}).sector || "zzz"), "es", { numeric: true }) || a.k - b.k);
       return P;
     }
-    let planFecha = "";
-    function planModal() {
-      const d = planFecha || C.today(), P = planDia(d);
-      const lista = (k, titulo, vacio) => `<h3>${titulo} (${P[k].length})</h3>${P[k].length ? `<ul class="rowlist">${P[k].map((x) => fila(x.p, x.I, esc(x.why))).join("")}</ul>` : `<p class="muted">${vacio}</p>`}`;
-      $("modal-body").innerHTML = `<h2>Plan de seguimiento del día</h2>
-        <div class="grid"><label class="field" for="plan-d"><span>Día</span><input type="date" id="plan-d" value="${d}"></label></div>
-        <p class="muted">Lo que toca este día según los esquemas de la NTS 213, las entregas de hierro (SF) y lo programado en el cuadro: citas de hoy a 2 días, inasistencias de hasta 7 días (llamar) o de 8 a 30 días (visitar), controles y telemonitoreos con ventana abierta o vencidos hace 7 días como máximo. Lo más atrasado está en Alertas de la norma y en Pacientes por SF. Al registrar la atención en la app, el niño sale de la lista.</p>
-        ${lista("citar", "Citar o llamar", "Nadie a quien citar este día.")}
-        ${lista("tlm", "Telemonitoreo", "Ningún telemonitoreo para este día.")}
-        ${lista("visita", "Visitas domiciliarias (ordenadas por sector)", "Ninguna visita para este día.")}
-        <div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`;
-      $("modal").hidden = false; $("m-no").onclick = () => { planFecha = ""; closeModal(); };
-      $("plan-d").onchange = (e) => { if (C.parseDate(e.target.value)) { planFecha = e.target.value; planModal(); } };
-      $("modal-body").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => { planFecha = ""; closeModal(); }));
+    /* ---------- Vista clara: tarjetas de paciente, pestañas y «hecho» ---------- */
+    const ICO = {
+      tel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5 9 3l1.6 4.4-2 1.4a12 12 0 0 0 6.6 6.6l1.4-2 4.4 1.6-.5 2.4A2.5 2.5 0 0 1 18 19.5 15.5 15.5 0 0 1 4.5 6a2.5 2.5 0 0 1 2.1-2.5z"/></svg>',
+      wa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-3.6A8 8 0 1 1 8 19z"/><path d="M9 9.5c.3 2 2.3 4.1 4.5 4.6l1.2-1.1 1.6.8-.4 1.4c-3.6.3-7.5-3.6-7.2-7.2l1.4-.4.8 1.6z"/></svg>',
+      ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+      back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+      next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'
+    };
+    const telOf = (s) => { const m = String(s || "").replace(/[^\d/ ,;-]/g, "").match(/9\d{8}|\d{7,9}/); return m ? m[0] : ""; };
+    function estadoCita(I) {
+      if (I.dias == null) return { cls: "none", txt: "Sin entregas registradas: no hay cita calculada" };
+      if (I.dias < 0) return { cls: "late", txt: "No asistió · " + -I.dias + (I.dias === -1 ? " día" : " días") + " desde su cita del " + fmtDate(I.cita) };
+      if (I.dias === 0) return { cls: "today", txt: "Cita hoy" };
+      return { cls: I.dias <= 3 ? "soon" : "ok", txt: "Cita en " + I.dias + (I.dias === 1 ? " día" : " días") + " · " + fmtDate(I.cita) };
     }
+    // Lo marcado como hecho en el plan se guarda solo para ese día
+    const hechoGet = (d) => { const h = Store.meta().planHecho; return h && h.d === d ? h : { d, ids: {} }; };
+    function hechoSet(d, lista, id, on) {
+      const h = hechoGet(d), ids = Object.assign({}, h.ids), L = new Set(ids[lista] || []);
+      on ? L.add(id) : L.delete(id); ids[lista] = Array.from(L); Store.setMeta("planHecho", { d, ids });
+    }
+    function tarjeta(x, opt) {
+      const p = x.p, I = x.I, a = C.ageAt(p.dob, C.today()), c = p.cuadro || {}, E = estadoCita(I), tel = telOf(p.phone1);
+      const meta = [a ? C.ageLabel(a) : "", p.dni ? "DNI " + p.dni : "sin DNI", p.hc ? "HC " + p.hc : "", c.sector ? "Sector " + c.sector : ""].filter(Boolean).map(esc).join(" · ");
+      const msg = "Buen día, le saluda el CS La Huayrona sobre el control de anemia de " + (HBFua.splitName(p.name).nombres || p.name) + ".";
+      return `<article class="hz-pc hz-${E.cls}${opt && opt.done ? " hz-done" : ""}">
+        <div class="hz-pc-top"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button>${I.n ? `<span class="hz-chip">SF${Math.min(I.n, 6)}</span>` : ""}</div>
+        ${opt && opt.why ? `<p class="hz-why">${esc(opt.why)}</p>` : ""}
+        <p class="hz-st"><span class="hz-dot"></span>${esc(E.txt)}${I.last ? `<span class="hz-sub"> · última entrega ${esc(fmtDate(I.last))}</span>` : ""}</p>
+        <p class="hz-meta">${meta}</p>
+        ${p.address ? `<p class="hz-meta">${esc(p.address)}</p>` : ""}
+        <div class="hz-acts">
+          ${tel ? `<a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar ${esc(tel)}</span></a><a class="hz-btn" href="https://wa.me/51${tel.length === 9 ? tel : ""}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ICO.wa}<span>WhatsApp</span></a>` : `<span class="hz-sub">Sin teléfono en la ficha</span>`}
+          ${opt && opt.lista ? `<button class="hz-btn hz-ok" data-hecho="${esc(opt.lista)}" data-id="${esc(p.id)}" aria-pressed="${opt.done ? "true" : "false"}">${ICO.ok}<span>${opt.done ? "Hecho" : "Marcar hecho"}</span></button>` : ""}
+        </div></article>`;
+    }
+    const buscaOk = (p, q) => !q || (H(p.name) + " " + (p.dni || "") + " " + (p.hc || "") + " " + H((p.cuadro || {}).sector || "")).includes(H(q));
+    function abrirHoja(html, onReady) {
+      $("modal-body").innerHTML = html; $("modal").hidden = false;
+      const body = $("modal-body"); body.scrollTop = 0; let el = body.parentElement; while (el && el !== document.body) { el.scrollTop = 0; el = el.parentElement; }
+      body.querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
+      if (onReady) onReady(body);
+    }
+
+    /* ---- Plan del día ---- */
+    let planD = "", planTab = "citar", planQ = "";
+    const PLAN_TABS = [["citar", "Llamar o citar"], ["tlm", "Telemonitoreo"], ["visita", "Visitas"]];
+    let planMemo = null;
+    function planCache(d) { if (planMemo && planMemo.d === d && Date.now() - planMemo.at < 1500) return planMemo.P; const P = planDia(d); planMemo = { d, at: Date.now(), P }; return P; }
+    function planModal(tab) {
+      if (tab) planTab = tab;
+      const d = planD || C.today(), P = planCache(d), Hc = hechoGet(d), t = C.today();
+      const pend = (k) => P[k].filter((x) => !(Hc.ids[k] || []).includes(x.p.id)).length;
+      const dl = d === t ? "Hoy" : d === C.addDays(t, 1) ? "Mañana" : d === C.addDays(t, -1) ? "Ayer" : "";
+      abrirHoja(`<div class="hz-head">
+          <h2>Plan del día</h2>
+          <div class="hz-day"><button class="hz-ib" id="pd-prev" aria-label="Día anterior">${ICO.back}</button><label class="hz-dl" for="pd-d"><b>${dl || "Día"}</b> <input type="date" id="pd-d" value="${d}"></label><button class="hz-ib" id="pd-next" aria-label="Día siguiente">${ICO.next}</button></div>
+          <div class="hz-tabs" role="tablist">${PLAN_TABS.map(([k, n]) => `<button role="tab" class="hz-tab" data-tab="${k}" aria-selected="${planTab === k}">${n}<b>${pend(k)}</b></button>`).join("")}</div>
+          <input class="hz-q" id="pd-q" type="search" placeholder="Buscar por nombre, DNI, HC o sector" value="${esc(planQ)}">
+        </div><div id="pd-list"></div><div class="actions" style="margin-top:12px"><button class="btn" id="m-no">Cerrar</button></div>`, (body) => {
+        $("m-no").onclick = () => { planD = ""; planQ = ""; closeModal(); };
+        $("pd-prev").onclick = () => { planD = C.addDays(d, -1); planModal(); };
+        $("pd-next").onclick = () => { planD = C.addDays(d, 1); planModal(); };
+        $("pd-d").onchange = (e) => { if (C.parseDate(e.target.value)) { planD = e.target.value; planModal(); } };
+        body.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { planTab = b.dataset.tab; planModal(); }));
+        $("pd-q").oninput = (e) => { planQ = e.target.value; lista(); };
+        $("pd-list").addEventListener("click", (e) => {
+          const b = e.target.closest("[data-hecho]"); if (!b) return;
+          hechoSet(d, b.dataset.hecho, b.dataset.id, b.getAttribute("aria-pressed") !== "true"); planModal();
+        });
+        lista();
+      });
+      function lista() {
+        const done = Hc.ids[planTab] || [], L = P[planTab].filter((x) => buscaOk(x.p, planQ));
+        const A = L.filter((x) => !done.includes(x.p.id)), B = L.filter((x) => done.includes(x.p.id)), tot = P[planTab].length, hechos = P[planTab].length - pend(planTab);
+        const ayuda = { citar: "Citas de hoy a 2 días, niños que faltaron hace hasta 7 días y controles de Hb que tocan.", tlm: "Seguimientos de la norma con la ventana abierta, el de los días 7 a 15 del tratamiento y los programados en el cuadro.", visita: "1.ª visita de la norma, niños que faltaron de 8 a 30 días y visitas programadas en el cuadro. Ordenadas por sector para armar la ruta." }[planTab];
+        let html = `<div class="hz-prog"><div class="hz-bar"><i style="width:${tot ? Math.round(100 * hechos / tot) : 0}%"></i></div><span>${hechos} de ${tot} hechos</span></div><p class="hz-help">${ayuda}</p>`;
+        if (!A.length && !B.length) html += `<p class="hz-empty">${planQ ? "Nadie coincide con la búsqueda." : "Nada pendiente para este día."}</p>`;
+        let sec = null; const conSector = planTab === "visita" && A.some((x) => (x.p.cuadro || {}).sector);
+        A.forEach((x) => {
+          if (conSector) { const sc = (x.p.cuadro || {}).sector || "Sin sector"; if (sc !== sec) { sec = sc; html += `<h3 class="hz-sec">${esc(/^\d/.test(sc) ? "Sector " + sc : sc)}</h3>`; } }
+          html += tarjeta(x, { why: x.why, lista: planTab });
+        });
+        if (B.length) html += `<h3 class="hz-sec">Hechos (${B.length})</h3>` + B.map((x) => tarjeta(x, { why: x.why, lista: planTab, done: true })).join("");
+        $("pd-list").innerHTML = html;
+        $("pd-list").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => { planD = ""; closeModal(); }));
+      }
+    }
+
+    /* ---- Pacientes por SF ---- */
+    let sfTab = "an", sfChip = "", sfFaltan = false, sfQ = "";
+    const SUBS = [["sf1", "SF1"], ["sf2", "SF2"], ["sf3", "SF3"], ["sf4", "SF4"], ["sf5", "SF5"], ["sf6", "SF6"], ["aband", "Abandono +3 meses"], ["sf0", "Sin entrega"]];
+    function sfModal(tab) {
+      if (tab) { sfTab = tab; sfChip = ""; }
+      const G = porSF(), cnt = (g) => ["sf1", "sf2", "sf3", "sf4", "sf5", "sf6"].reduce((s, k) => s + ((G[g][k] || []).length), 0);
+      if (!sfChip || !(G[sfTab][sfChip] || []).length) sfChip = (SUBS.find(([k]) => (G[sfTab][k] || []).length) || ["sf1"])[0];
+      abrirHoja(`<div class="hz-head">
+          <h2>Pacientes por entrega de hierro</h2>
+          <div class="hz-tabs" role="tablist">${[["an", "Con anemia"], ["pr", "Preventivo"]].map(([k, n]) => `<button role="tab" class="hz-tab" data-g="${k}" aria-selected="${sfTab === k}">${n}<b>${cnt(k)}</b></button>`).join("")}</div>
+          <div class="hz-chips">${SUBS.map(([k, n]) => { const L = G[sfTab][k] || []; if (!L.length) return ""; const f = L.filter((x) => x.I.dias != null && x.I.dias < 0).length;
+            return `<button class="hz-fchip${k === "aband" ? " hz-fchip-bad" : ""}" data-sf="${k}" aria-pressed="${sfChip === k}">${n} <b>${L.length}</b>${f && k !== "aband" && k !== "sf0" ? `<small>${f} faltaron</small>` : ""}</button>`; }).join("")}</div>
+          <div class="hz-row"><input class="hz-q" id="sf-q" type="search" placeholder="Buscar por nombre, DNI, HC o sector" value="${esc(sfQ)}"><label class="check"><input type="checkbox" id="sf-f" ${sfFaltan ? "checked" : ""}> Solo los que faltaron</label></div>
+        </div><div id="sf-list"></div><div class="actions" style="margin-top:12px"><button class="btn" id="m-no">Cerrar</button></div>`, (body) => {
+        $("m-no").onclick = () => { sfQ = ""; closeModal(); };
+        body.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { sfTab = b.dataset.g; sfChip = ""; sfModal(); }));
+        body.querySelectorAll("[data-sf]").forEach((b) => b.addEventListener("click", () => { sfChip = b.dataset.sf; sfModal(); }));
+        $("sf-q").oninput = (e) => { sfQ = e.target.value; lista(); };
+        $("sf-f").onchange = (e) => { sfFaltan = e.target.checked; lista(); };
+        lista();
+      });
+      function lista() {
+        const L = (G[sfTab][sfChip] || []).filter((x) => buscaOk(x.p, sfQ) && (!sfFaltan || (x.I.dias != null && x.I.dias < 0)));
+        const ay = sfChip === "aband" ? "Más de 3 meses sin acudir a su cita. Llamar o visitar para retomar el tratamiento." : sfChip === "sf0" ? "No hay entregas en el cuadro ni en la app: registre la entrega para calcular su cita." : sfChip === "sf6" ? "Completaron las 6 entregas: toca el control de Hb y evaluar el alta." : "Primero los que faltaron a su cita; luego por los días que faltan.";
+        $("sf-list").innerHTML = `<p class="hz-help">${ay} La cita es cuando se acaba el hierro de la última entrega.</p>` + (L.length ? L.map((x) => tarjeta(x)).join("") : `<p class="hz-empty">Nadie en esta lista${sfQ || sfFaltan ? " con ese filtro" : ""}.</p>`);
+        $("sf-list").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
+      }
+    }
+
+    /* ---- Tarjeta de Inicio ---- */
+    function homeCard() {
+      if (!C.prof().cuadro || !Store.list().some((p) => p.cuadro || (!p.example && isChild(p)))) return "";
+      const t = C.today(), P = planCache(t), Hc = hechoGet(t), G = porSF(), L = seguimiento(), R = L.resumen;
+      const pend = (k) => P[k].filter((x) => !(Hc.ids[k] || []).includes(x.p.id)).length;
+      const cnt = (g, ks) => ks.reduce((s, k) => s + ((G[g][k] || []).length), 0), SFK = ["sf1", "sf2", "sf3", "sf4", "sf5", "sf6"];
+      const falt = (g) => SFK.reduce((s, k) => s + (G[g][k] || []).filter((x) => x.I.dias != null && x.I.dias < 0).length, 0);
+      const alertas = GRUPOS.reduce((s, [k]) => s + L[k].length, 0);
+      return `<section class="card hz-home">
+        <h2>Hoy, ${esc(fmtDate(t))}</h2>
+        <div class="hz-big">
+          <button class="hz-bt" data-act="cuadro-plan" data-tab="citar"><span class="hz-n">${pend("citar")}</span><span>Llamar o citar</span></button>
+          <button class="hz-bt" data-act="cuadro-plan" data-tab="tlm"><span class="hz-n">${pend("tlm")}</span><span>Telemonitoreo</span></button>
+          <button class="hz-bt" data-act="cuadro-plan" data-tab="visita"><span class="hz-n">${pend("visita")}</span><span>Visitas a domicilio</span></button>
+        </div>
+        <h2>Pacientes</h2>
+        <div class="hz-big">
+          <button class="hz-bt" data-act="cuadro-sf" data-tab="an"><span class="hz-n">${cnt("an", SFK)}</span><span>Con anemia</span>${falt("an") ? `<small class="hz-bad">${falt("an")} faltaron a su cita</small>` : ""}</button>
+          <button class="hz-bt" data-act="cuadro-sf" data-tab="pr"><span class="hz-n">${cnt("pr", SFK)}</span><span>Preventivo</span>${falt("pr") ? `<small class="hz-bad">${falt("pr")} faltaron a su cita</small>` : ""}</button>
+          <button class="hz-bt hz-bt-bad" data-act="cuadro-sf" data-tab="an" data-chip="aband"><span class="hz-n">${cnt("an", ["aband"]) + cnt("pr", ["aband"])}</span><span>Abandonaron +3 meses</span></button>
+        </div>
+        <p class="muted">${R.total} niños menores de 36 meses en seguimiento · ${R.alDia} al día con la norma.</p>
+        <div class="actions"><button class="btn" data-act="cuadro-seg">Alertas de la norma (${alertas})</button><button class="btn" data-act="cuadro-exp">Exportar el cuadro</button></div>
+      </section>`;
+    }
+    function sfAband() { const G = porSF(); sfTab = (G.an.aband || []).length ? "an" : "pr"; sfChip = "aband"; sfModal(); }
 
     // Franja superior sin metas: niños al día
     function hdr() { const L = seguimiento(), R = L.resumen; return { txt: `<b>${R.total}</b> niños en seguimiento`, pace: R.alDia + " al día · " + L.venc.length + " con acciones vencidas · " + L.semana.length + " para esta semana", frac: R.total ? R.alDia / R.total : 0 }; }
@@ -3599,7 +3744,7 @@ const HBFua = (() => {
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
       toast("Cuadro exportado: " + R.an.length + " niños en ANEMIA y " + R.pr.length + " en PREVENTIVO.");
     }
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -5873,8 +6018,8 @@ const HBFua = (() => {
     else if (a === "cuadro-imp") Cuadro.pick();
     else if (a === "cuadro-exp") Cuadro.exportar();
     else if (a === "cuadro-seg") Cuadro.listModal();
-    else if (a === "cuadro-sf") Cuadro.sfModal();
-    else if (a === "cuadro-plan") Cuadro.planModal();
+    else if (a === "cuadro-sf") (b.dataset.chip === "aband" ? Cuadro.sfAband() : Cuadro.sfModal(b.dataset.tab));
+    else if (a === "cuadro-plan") Cuadro.planModal(b.dataset.tab);
     else if (a === "restore") confirmBox("¿Restaurar un respaldo? Los pacientes del archivo se suman a los de este equipo; si un paciente está en ambos, queda la versión más reciente. Antes se guarda una copia del estado actual.", "Elegir archivo", () => $("imp").click());
     else if (a === "retry") Store.retry();
     else if (a === "his-save") {

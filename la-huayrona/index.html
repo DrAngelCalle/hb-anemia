@@ -428,6 +428,7 @@ button:disabled { opacity: .55; cursor: default; }
    --band es el fondo de la franja superior (oscuro en ambos modos, texto blanco). */
 :root, :root[data-app="limanorte"] { --accent: #0d6871; --accent-soft: #dff0f1; --series: #0b7fa3; --band: #0d6871; --band-2: #0a545b; }
 :root[data-app="huayrona"] { --accent: #1f6b4a; --accent-ink: #ffffff; --accent-soft: #e2f1e9; --series: #2f8a60; --band: #1f6b4a; --band-2: #17513a; }
+:root[data-app="huayrona"] label[for^="m-goal"] { display: none; }
 :root[data-app="limacentro"] { --accent: #7a2e4f; --accent-ink: #ffffff; --accent-soft: #f5e3eb; --series: #a23e6b; --band: #7a2e4f; --band-2: #5e2340; }
 :root[data-app="nutricion"] { --accent: #2a7349; --accent-ink: #ffffff; --accent-soft: #e0f1e6; --series: #3a925f; --band: #2a7349; --band-2: #1f5937; }
 @media (prefers-color-scheme: dark) {
@@ -1359,7 +1360,7 @@ const Clin = (() => {
       beneficiarios: true, otrosText: "adolescentes, madres u otros", otrosShort: "Otros",
       buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["gest", "Gestantes"], ["adol", "Adolescentes mujeres de 12 a 17 años"], ["madre", "Madres de niñas y niños menores de 3 años"], ["fuera", "Fuera de la población objetivo"]],
       bucketOf: (g) => (g === "gest" ? "gest" : g === "rnbp" || g === "lt6" || g === "m6_11" ? "m0" : g === "m12_23" || g === "m24_35" ? "m1" : "fuera") }
-    ,huayrona: { id: "huayrona", name: "Anemia CS La Huayrona", org: "CS La Huayrona · San Juan de Lurigancho", appCode: "ACLH", cuadro: true,
+    ,huayrona: { id: "huayrona", name: "Anemia CS La Huayrona", org: "CS La Huayrona · San Juan de Lurigancho", appCode: "ACLH", cuadro: true, sinMetas: true,
       sub: "CS La Huayrona · Anemia en menores de 36 meses y gestantes",
       target: ["rnbp", "lt6", "m6_11", "m12_23", "m24_35", "gest"], targetText: "niñas y niños menores de 36 meses y gestantes", kidsShort: "< 36 meses",
       goalC: 250, goalS: 51, goalV: 20, goalE: 3, second: "Telemonitoreo", secondTypes: ["Telemonitoreo", "Teleconsulta", "Teleorientación"], secondKey: "tele",
@@ -3290,42 +3291,96 @@ const HBFua = (() => {
       const a = C.ageAt(p.dob, C.today()); return !!a && a.months >= 6 && v < (a.months < 24 ? 10.5 : 11);   // sin altitud: puntos de corte a nivel del mar (NTS 213)
     };
 
+    /* Seguimiento de TODOS los niños menores de 36 meses según los esquemas de la NTS 213 (C.schedule):
+       controles de Hb y visitas o telemonitoreo de cada niño, más las alertas del cuadro. */
+    const CERRADO = ["recuperado", "abandono", "traslado", "alta"];
+    const VIS = ["Visita domiciliaria", "Telemonitoreo", "Teleconsulta", "Teleorientación"];
+    function estadoNino(p, t) {
+      const est = p.estadoSeg || "", S = hbSeries(p), trat = paqOf(p) === "" && p.mode === "treatment";
+      const ini = (p.cuadro && p.cuadro.inicio) || p.start, dIni = C.parseDate(ini) ? C.daysBetween(ini, t) : null;
+      const age = C.ageAt(p.dob, t), m = age ? age.months : 0;
+      const activo = trat && !CERRADO.includes(est) && dIni != null && dIni >= 0 && dIni <= 240;
+      const prev = !trat && paqOf(p) === "prev" && !CERRADO.includes(est);
+      return { est, S, trat, ini, dIni, m, activo, prev };
+    }
+    // Próximas acciones del esquema de la norma: vencidas (hasta 45 días) y de los próximos 7 días
+    function agenda(p, E, t) {
+      if (!E.activo && !E.prev) return [];
+      let g; try { g = C.groupOf(C.ageAt(p.dob, t), C.viewAt(p, t)); } catch (e) { return []; }
+      const sc = C.schedule(g, p, E.activo ? "treatment" : "prevention").items, evs = p.events || [], out = [];
+      const dated = E.S.filter((h) => h.date), undated = E.S.filter((h) => !h.date).length;
+      let hbDone = 0;
+      sc.forEach((i) => {
+        const end = i.to || i.date, ahead = C.daysBetween(t, i.date), late = C.daysBetween(end, t);
+        let done = false;
+        if (i.kind === "hb") {
+          done = dated.some((h) => h.date !== (p.hbDate || "") && C.daysBetween(i.date, h.date) >= -10 && C.daysBetween(end, h.date) <= 30);
+          if (!done && i.date <= t && hbDone < undated) { hbDone++; done = true; }   // tamizajes del cuadro sin fecha: cuentan en orden
+        } else if (i.kind === "visita") done = evs.some((e) => VIS.includes(e.type) && C.daysBetween(i.date, e.date) >= -10 && C.daysBetween(end, e.date) <= 10);
+        else return;
+        if (done) return;
+        if (late > 0 && late <= 45) out.push({ when: "venc", label: i.label, date: i.date, d: late, kind: i.kind });
+        else if (late <= 0 && ahead <= 7) out.push({ when: "semana", label: i.label, date: i.date, end, d: ahead, kind: i.kind });
+      });
+      return out;
+    }
+    let memo = null;
     function seguimiento() {
-      const t = C.today(), L = { falta: [], sinHb: [], noResp: [], limite: [], aband: [] };
+      if (memo && Date.now() - memo.at < 1500) return memo.L;
+      const t = C.today(), L = { venc: [], semana: [], sinDosaje: [], falta: [], sinHb: [], noResp: [], alta: [], limite: [], aband: [] };
+      const R = { total: 0, trat: 0, prev: 0, sinPlan: 0, recup: 0, alDia: 0 };
       Store.list().forEach((p) => {
         if (p.example || !isChild(p)) return;
-        const est = p.estadoSeg || "", S = hbSeries(p), lc = lastContact(p), trat = paqOf(p) === "" && p.mode === "treatment";
-        const ini = (p.cuadro && p.cuadro.inicio) || p.start, dIni = C.parseDate(ini) ? C.daysBetween(ini, t) : null;
-        const activo = trat && !["recuperado", "abandono", "traslado", "alta"].includes(est) && dIni != null && dIni >= 0 && dIni <= 240;
+        const E = estadoNino(p, t), { est, S, trat, ini, dIni, m, activo } = E;
+        R.total++;
+        if (activo) R.trat++; else if (E.prev) R.prev++; else if (est === "recuperado" || est === "alta") R.recup++; else R.sinPlan++;
+        const A = agenda(p, E, t), venc = A.filter((x) => x.when === "venc");
+        if (venc.length) L.venc.push({ p, why: venc.map((x) => x.label + " (vencido hace " + x.d + (x.d === 1 ? " día)" : " días)")).join("; "), k: -Math.max(...venc.map((x) => x.d)) });
+        const sem = A.filter((x) => x.when === "semana");
+        if (sem.length) L.semana.push({ p, why: sem.map((x) => x.label + " · " + (x.d > 0 ? fmtDate(x.date) : x.d === 0 ? "hoy" : "hasta el " + fmtDate(x.end))).join("; "), k: Math.min(...sem.map((x) => x.d)) });
+        if (!S.length && m >= 6 && !activo) L.sinDosaje.push({ p, why: "Tiene " + m + " meses y no tiene dosaje de Hb registrado (corresponde desde los 6 meses)", k: m });
+        let alerta = venc.length > 0;
         if (activo) {
-          const sin = lc ? C.daysBetween(lc, t) : null;
-          if (sin != null && sin > 35) L.falta.push({ p, why: "Sin atención ni entrega hace " + sin + " días", k: -sin });
-          if (dIni >= 30 && S.length < 2) L.sinHb.push({ p, why: "Día " + dIni + " de tratamiento sin Hb de control", k: -dIni });
-          if (S.length >= 2) { const a = S[0].v, b = S[S.length - 1].v; if (b - a < 1 && anemiaNow(p, b)) L.noResp.push({ p, why: "Hb " + C.f1(a) + " → " + C.f1(b) + " g/dL", k: b - a }); }
+          const lc = lastContact(p), sin = lc ? C.daysBetween(lc, t) : null;
+          if (sin != null && sin > 35) { L.falta.push({ p, why: "Sin atención ni entrega hace " + sin + " días", k: -sin }); alerta = true; }
+          if (dIni >= 30 && S.length < 2) { L.sinHb.push({ p, why: "Día " + dIni + " de tratamiento sin Hb de control", k: -dIni }); alerta = true; }
+          if (S.length >= 2) { const a = S[0].v, b = S[S.length - 1].v; if (b - a < 1 && anemiaNow(p, b)) { L.noResp.push({ p, why: "Hb " + C.f1(a) + " → " + C.f1(b) + " g/dL", k: b - a }); alerta = true; } }
+          if (dIni >= 180 && S.length >= 2 && !anemiaNow(p, S[S.length - 1].v)) L.alta.push({ p, why: "6 meses de tratamiento y última Hb " + C.f1(S[S.length - 1].v) + " g/dL: evaluar alta", k: -dIni });
         }
         if (paqOf(p) === "prev" && S.length) { const v = S[S.length - 1].v; if (v >= 10.5 && v < 11) L.limite.push({ p, why: "Última Hb " + C.f1(v) + " g/dL", k: v }); }
-        if (trat && est === "abandono" && dIni != null && dIni <= 365) L.aband.push({ p, why: "Inició el " + fmtDate(ini), k: dIni });
+        if (trat && est === "abandono" && dIni != null && dIni <= 365) { L.aband.push({ p, why: "Inició el " + fmtDate(ini), k: dIni }); alerta = true; }
+        if (!S.length && m >= 6 && !activo) alerta = true;
+        if (!alerta) R.alDia++;
       });
       Object.values(L).forEach((a) => a.sort((x, y) => x.k - y.k));
+      L.resumen = R; memo = { at: Date.now(), L };
       return L;
     }
-    const GRUPOS = [["falta", "Faltaron a su control o entrega (más de 35 días)"], ["sinHb", "En tratamiento sin Hb de control"], ["noResp", "No responden: subieron menos de 1 g/dL y siguen con anemia"],
+    const GRUPOS = [["venc", "Niños con controles o visitas de la norma vencidos (últimos 45 días)"], ["semana", "Niños con controles o visitas de la norma para esta semana"],
+      ["sinDosaje", "Sin dosaje de Hb desde los 6 meses"], ["falta", "En tratamiento: faltaron a su control o entrega (más de 35 días)"], ["sinHb", "En tratamiento sin Hb de control"],
+      ["noResp", "No responden: subieron menos de 1 g/dL y siguen con anemia"], ["alta", "Cumplen 6 meses y la Hb ya es normal: evaluar alta"],
       ["limite", "Preventivo con Hb al límite (10.5 a 10.9 g/dL)"], ["aband", "Abandonaron en el último año: rescatar"]];
     function homeCard() {
-      if (!C.prof().cuadro || !Store.list().some((p) => p.cuadro)) return "";
-      const L = seguimiento(), tot = GRUPOS.reduce((s, [k]) => s + L[k].length, 0);
-      return `<section class="card"><h2>Seguimiento del cuadro del establecimiento</h2>
-        <p class="muted">Niños menores de 36 meses que necesitan acción, con los datos del cuadro importado y las atenciones de la app.</p>
+      if (!C.prof().cuadro || !Store.list().some((p) => p.cuadro || (!p.example && isChild(p)))) return "";
+      const L = seguimiento(), R = L.resumen, tot = GRUPOS.reduce((s, [k]) => s + L[k].length, 0);
+      return `<section class="card"><h2>Seguimiento de los niños según la NTS 213</h2>
+        <p class="muted">Todos los niños menores de 36 meses registrados. Cada lista sale de los esquemas de la norma (controles de Hb y visitas o telemonitoreo) y de lo registrado en la app y en el cuadro.</p>
+        <div class="tiles">
+          <div class="tile"><span class="lab">Niños en seguimiento</span><span class="val">${R.total}</span><small>${R.trat} en tratamiento · ${R.prev} en suplementación preventiva${R.recup ? " · " + R.recup + " recuperados o de alta" : ""}${R.sinPlan ? " · " + R.sinPlan + " sin esquema activo" : ""}</small></div>
+          <div class="tile"><span class="lab">Al día con la norma</span><span class="val">${R.alDia} <small>de ${R.total}</small></span>${meter(R.alDia, R.total)}<small>sin acciones vencidas ni alertas</small></div>
+        </div>
         <div class="tiles">${GRUPOS.map(([k, t]) => `<div class="tile"><span class="lab">${esc(t)}</span><span class="val">${L[k].length}</span></div>`).join("")}</div>
-        <div class="actions"><button class="btn" data-act="cuadro-seg">Ver la lista (${tot}) →</button><button class="btn" data-act="cuadro-exp">Exportar el cuadro</button></div></section>`;
+        <div class="actions"><button class="btn primary" data-act="cuadro-seg">Ver a quiénes atender (${tot}) →</button><button class="btn" data-act="cuadro-exp">Exportar el cuadro</button></div></section>`;
     }
     function listModal() {
       const L = seguimiento();
-      $("modal-body").innerHTML = `<h2>Lista de seguimiento</h2>${GRUPOS.map(([k, t]) => `<h3>${esc(t)} (${L[k].length})</h3>${L[k].length ? `<ul class="rowlist">${L[k].slice(0, 60).map((x) => `<li>${openBtn(x.p)} · ${esc(x.why)}${x.p.phone1 ? " · " + esc(x.p.phone1) : ""}${x.p.cuadro && x.p.cuadro.sector ? " · " + esc(x.p.cuadro.sector) : ""}</li>`).join("")}</ul>${L[k].length > 60 ? `<p class="muted">y ${L[k].length - 60} más.</p>` : ""}` : `<p class="muted">Ninguno.</p>`}`).join("")}
+      $("modal-body").innerHTML = `<h2>A quiénes atender</h2><p class="muted">Un niño puede aparecer en más de una lista. Toque el nombre para abrir su ficha.</p>${GRUPOS.map(([k, t]) => `<h3>${esc(t)} (${L[k].length})</h3>${L[k].length ? `<ul class="rowlist">${L[k].slice(0, 80).map((x) => `<li>${openBtn(x.p)} · ${esc(x.why)}${x.p.phone1 ? " · " + esc(x.p.phone1) : ""}${x.p.cuadro && x.p.cuadro.sector ? " · " + esc(x.p.cuadro.sector) : ""}</li>`).join("")}</ul>${L[k].length > 80 ? `<p class="muted">y ${L[k].length - 80} más.</p>` : ""}` : `<p class="muted">Ninguno.</p>`}`).join("")}
         <div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`;
       $("modal").hidden = false; $("m-no").onclick = closeModal;
       $("modal-body").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
     }
+    // Franja superior sin metas: niños al día
+    function hdr() { const L = seguimiento(), R = L.resumen; return { txt: `<b>${R.total}</b> niños en seguimiento`, pace: R.alDia + " al día · " + L.venc.length + " con acciones vencidas · " + L.semana.length + " para esta semana", frac: R.total ? R.alDia / R.total : 0 }; }
 
     /* ---------- Ficha: datos del cuadro y estado de seguimiento ---------- */
     function fichaCard(p) {
@@ -3408,7 +3463,7 @@ const HBFua = (() => {
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
       toast("Cuadro exportado: " + R.an.length + " niños en ANEMIA y " + R.pr.length + " en PREVENTIVO.");
     }
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -3456,7 +3511,7 @@ const HBFua = (() => {
     return P;
   }
   const goals2 = () => { const g = goals(); return { c: g.goalC, s: g.goalS, v: g.goalV, e: g.goalE }; };
-  function goals() { const P = C.prof(), g = Store.meta()["goals_" + P.id] || {}; return { goalC: g.c != null ? g.c : P.goalC, goalS: g.s != null ? g.s : P.goalS, goalV: g.v != null ? g.v : P.goalV || 0, goalE: g.e != null ? g.e : P.goalE || 0 }; }
+  function goals() { if (C.prof().sinMetas) return { goalC: 0, goalS: 0, goalV: 0, goalE: 0 }; const P = C.prof(), g = Store.meta()["goals_" + P.id] || {}; return { goalC: g.c != null ? g.c : P.goalC, goalS: g.s != null ? g.s : P.goalS, goalV: g.v != null ? g.v : P.goalV || 0, goalE: g.e != null ? g.e : P.goalE || 0 }; }
   const sesionesIn = (pp) => (Store.meta().sesiones || []).filter((x) => x.date >= pp.from && x.date <= pp.to).sort(C.byDate);
   function license() { try { const B = window.AndroidBridge; if (B && B.licenseState) return JSON.parse(B.licenseState()); } catch (e) { /* sin licencia */ } return null; }
   // Cada clave de activación inicia un ciclo; dentro de cada ciclo se cuentan periodos de 30 días
@@ -3534,25 +3589,25 @@ const HBFua = (() => {
       + (P.goalV ? pend("Visita domiciliaria: días 7 a 15 o inasistencia", PD.visit715, (x) => `<li>${openBtn(x.p)} · ${esc(x.why)}</li>`, "Sin visitas pendientes.") : "")
       : pend("Visitas domiciliarias", PD.visit, (x) => `<li>${openBtn(x.p)} · ${esc(x.label)}${x.off ? " · " + fmtDate(x.date) : ""}</li>`, "Sin visitas pendientes.");
     return `${licenseNote()}${storeNote()}${searchCard(6, false)}
-    <section class="card"><h2>Avance del periodo</h2>
+    ${P.sinMetas ? Cuadro.homeCard() : `    <section class="card"><h2>Avance del periodo</h2>
       <p class="muted">${esc(perLabel(pp))}${pp.future ? " · el periodo todavía no empieza" : " · día " + idx + " de " + pp.days}</p>
       <div class="tiles">
         <div class="tile"><span class="lab">Hoy</span><span class="val">${hoy.c} <small>${hoy.c === 1 ? "consulta" : "consultas"}</small></span><small>${esc(P.secondLabel)} hoy: ${hoy.v} · otras atenciones: ${hoy.o}</small></div>
-        <div class="tile"><span class="lab">${esc(C.prof().mainMany || "Consultas médicas")} del periodo</span><span class="val">${R.consult.meta} <small>de ${G.goalC}</small></span>${meter(R.consult.meta, G.goalC)}<small>${faltaC ? "Faltan " + faltaC : "Meta cumplida"}</small></div>
-        <div class="tile"><span class="lab">${esc(P.secondLabel)} del periodo</span><span class="val">${S.meta} <small>de ${G.goalS}</small></span>${meter(S.meta, G.goalS)}<small>${P.secondKey === "tele" ? R.tele.in715 + " entre los días 7 y 15 del tratamiento · " : ""}${faltaS ? "faltan " + faltaS : "meta cumplida"}</small></div>
-        ${P.goalV ? `<div class="tile"><span class="lab">Visitas domiciliarias del periodo</span><span class="val">${R.visit.meta} <small>de ${G.goalV}</small></span>${meter(R.visit.meta, G.goalV)}<small>${R.visit.in715} entre los días 7 y 15 · ${R.visit.inasist} por inasistencia</small></div>
-        <div class="tile"><span class="lab">Sesiones educativas del periodo</span><span class="val">${sesionesIn(pp).length} <small>de ${G.goalE}</small></span>${meter(sesionesIn(pp).length, G.goalE)}<small><button type="button" class="linkbtn" data-act="ses-new">Registrar sesión educativa</button></small></div>` : ""}
+        <div class="tile"><span class="lab">${esc(C.prof().mainMany || "Consultas médicas")} del periodo</span><span class="val">${R.consult.meta}${G.goalC ? ` <small>de ${G.goalC}</small>` : ""}</span>${G.goalC ? meter(R.consult.meta, G.goalC) : ""}<small>${faltaC ? "Faltan " + faltaC : "Meta cumplida"}</small></div>
+        <div class="tile"><span class="lab">${esc(P.secondLabel)} del periodo</span><span class="val">${S.meta}${G.goalS ? ` <small>de ${G.goalS}</small>` : ""}</span>${G.goalS ? meter(S.meta, G.goalS) : ""}<small>${P.secondKey === "tele" ? R.tele.in715 + " entre los días 7 y 15 del tratamiento · " : ""}${faltaS ? "faltan " + faltaS : "meta cumplida"}</small></div>
+        ${P.goalV ? `<div class="tile"><span class="lab">Visitas domiciliarias del periodo</span><span class="val">${R.visit.meta}${G.goalV ? ` <small>de ${G.goalV}</small>` : ""}</span>${G.goalV ? meter(R.visit.meta, G.goalV) : ""}<small>${R.visit.in715} entre los días 7 y 15 · ${R.visit.inasist} por inasistencia</small></div>
+        <div class="tile"><span class="lab">Sesiones educativas del periodo</span><span class="val">${sesionesIn(pp).length}${G.goalE ? ` <small>de ${G.goalE}</small>` : ""}</span>${G.goalE ? meter(sesionesIn(pp).length, G.goalE) : ""}<small><button type="button" class="linkbtn" data-act="ses-new">Registrar sesión educativa</button></small></div>` : ""}
         <div class="tile"><span class="lab">Ritmo necesario</span><span class="val">${C.f1(faltaC / left)} <small>consultas por día</small></span><small>${C.f1(faltaS / left)} ${esc(P.secondMany)} por día · ${left === 1 ? "hoy es el último día del periodo" : "quedan " + left + " días, contando hoy"}</small></div>
       </div>
       <p class="muted">Solo suman a las metas las atenciones a ${esc(P.targetText)}.</p>
       ${chartHtml(R, pp, G.goalC, idx)}
       <div class="actions"><button class="btn" data-act="route" data-to="reporte">Ver informe del periodo →</button><button class="btn" data-act="ses-new">Registrar sesión educativa</button></div>
-    </section>
+    </section>`}
     ${(() => { const n = C.dupGroups(list).reduce((t, g) => t + g.idx.length - 1, 0); return n ? `<div class="note warn"><b>${n} ${n === 1 ? "atención repetida" : "atenciones repetidas"} el mismo día.</b> En la meta cuenta una por paciente por día. <button type="button" class="linkbtn" data-act="route" data-to="ajustes">Revisar y eliminar en Ajustes</button></div>` : ""; })()}
     <section class="card"><h2>Atenciones de hoy (${todays.length})</h2>
       ${todays.length ? `<ul class="rowlist">${todays.map(({ p, e, i }) => `<li><button class="btn small" data-act="del-today" data-p="${esc(p.id)}" data-i="${i}" aria-label="Eliminar esta atención" style="float:right;color:var(--sev);border-color:var(--sev)">Eliminar</button>${openBtn(p)} · ${esc(e.type)}${e.hbAdj != null ? " · Hb ajustada " + C.f1(e.hbAdj) + " g/dL" : ""}${e.dx ? ' · <span class="code">' + esc(e.dx) + "</span>" : ""}${e.ref ? " · " + esc(e.ref) : ""}</li>`).join("")}</ul>` : `<p class="muted">Todavía no registra atenciones hoy. Busque al paciente y registre la atención desde su pestaña Atenciones.</p>`}
     </section>
-    ${Cuadro.homeCard()}
+    ${P.sinMetas ? "" : Cuadro.homeCard()}
     <section class="card"><h2>Pendientes de seguimiento</h2>
       ${PD.severe.length ? `<div class="note stop"><b>Anemia severa sin referencia registrada:</b> ${PD.severe.map((x) => openBtn(x.p)).join(", ")}. Refiera de inmediato a un establecimiento de mayor complejidad.</div>` : ""}
       <div class="cols4">
@@ -4827,10 +4882,10 @@ const HBFua = (() => {
       </div>
       ${Store.st.loading ? `<div class="note warn">Todavía se están cargando registros: las cifras pueden subir.</div>` : ""}
       <div class="tiles">
-        <div class="tile"><span class="lab">${esc(C.prof().mainMany || "Consultas médicas")}</span><span class="val">${R.consult.meta} <small>de ${G.goalC}</small></span>${meter(R.consult.meta, G.goalC)}</div>
-        <div class="tile"><span class="lab">${esc(P.secondLabel)}</span><span class="val">${S.meta} <small>de ${G.goalS}</small></span>${meter(S.meta, G.goalS)}</div>
-        ${P.goalV ? `<div class="tile"><span class="lab">Visitas domiciliarias</span><span class="val">${R.visit.meta} <small>de ${G.goalV}</small></span>${meter(R.visit.meta, G.goalV)}</div>
-        <div class="tile"><span class="lab">Sesiones educativas</span><span class="val">${sesionesIn(pp).length} <small>de ${G.goalE}</small></span>${meter(sesionesIn(pp).length, G.goalE)}</div>` : ""}
+        <div class="tile"><span class="lab">${esc(C.prof().mainMany || "Consultas médicas")}</span><span class="val">${R.consult.meta}${G.goalC ? ` <small>de ${G.goalC}</small>` : ""}</span>${G.goalC ? meter(R.consult.meta, G.goalC) : ""}</div>
+        <div class="tile"><span class="lab">${esc(P.secondLabel)}</span><span class="val">${S.meta}${G.goalS ? ` <small>de ${G.goalS}</small>` : ""}</span>${G.goalS ? meter(S.meta, G.goalS) : ""}</div>
+        ${P.goalV ? `<div class="tile"><span class="lab">Visitas domiciliarias</span><span class="val">${R.visit.meta}${G.goalV ? ` <small>de ${G.goalV}</small>` : ""}</span>${G.goalV ? meter(R.visit.meta, G.goalV) : ""}</div>
+        <div class="tile"><span class="lab">Sesiones educativas</span><span class="val">${sesionesIn(pp).length}${G.goalE ? ` <small>de ${G.goalE}</small>` : ""}</span>${G.goalE ? meter(sesionesIn(pp).length, G.goalE) : ""}</div>` : ""}
         <div class="tile"><span class="lab">Pacientes atendidos en consulta</span><span class="val">${R.consult.pts.size}</span><small>Nuevos registrados en el periodo: ${R.nuevos}</small></div>
         <div class="tile"><span class="lab">Registro completo</span><span class="val">${R.reg.his} <small>de ${R.reg.base} en HIS</small></span><small>En historia clínica o SIHCE: ${R.reg.hc}</small></div>
       </div>
@@ -4994,6 +5049,7 @@ const HBFua = (() => {
   function hdrUpdate() {
     const box = $("hdr-prog"); if (!box) return;
     try {
+      if (C.prof().sinMetas) { const h = Cuadro.hdr(); $("hdr-txt").innerHTML = h.txt; $("hdr-pace").textContent = h.pace; $("hdr-bar").style.transform = "scaleX(" + h.frac + ")"; box.hidden = false; return; }
       const P = C.prof(), pp = currentPeriod(), G = goals(), R = C.monthReport(Store.list(), pp), t = C.today();
       const day = pp.future ? 0 : Math.min(pp.days, C.daysBetween(pp.from, t) + 1), done = R.consult.meta, goal = G.goalC || 0;
       const left = Math.max(1, pp.days - day + 1), need = Math.max(0, goal - done);

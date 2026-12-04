@@ -795,6 +795,7 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-cbtn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 16px; text-decoration: none; }
 .hz-cbtn svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .hz-wa { background: #e3f6e8; color: #128c3f; }
+.hz-prog-l { font-size: 14px; color: var(--accent); margin: 4px 0; }
 .maplink, .hz-addr { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .hz-addr { display: inline-flex; gap: 4px; align-items: flex-start; }
 .hz-addr svg { width: 15px; height: 15px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2; }
@@ -3122,7 +3123,7 @@ const HBFua = (() => {
     }
 
     /* ---------- Valores de celda ---------- */
-    const txt = (c) => (c == null ? "" : c.d ? fromSerial(c.v) : String(c.v).replace(/\uFFFD/g, "°").trim());
+    const txt = (c) => (c == null ? "" : c.d ? fromSerial(c.v) : String(c.v).trim());
     function dateOf(c) {
       if (!c) return "";
       if (typeof c.v === "number") return c.v > 20000 && c.v < 80000 ? fromSerial(c.v) : "";
@@ -3220,7 +3221,7 @@ const HBFua = (() => {
           const dniRaw = txt(g(r, M.dni)).replace(/\D/g, ""), dni = dniRaw.length >= 7 && dniRaw.length <= 8 ? dniRaw.padStart(8, "0") : "";
           const sx = H(txt(g(r, M.sex)));
           const rec = { kind, hoja: sh.name, name: name.toUpperCase(), dni, hc: txt(g(r, M.hc)).replace(/\.0$/, ""), dob, sex: /^F/.test(sx) ? "F" : /^M/.test(sx) ? "M" : "",
-            tel: txt(g(r, M.tel)).replace(/\.0$/, ""), dir: txt(g(r, M.dir)), seg: H(txt(g(r, M.seg))), pad: txt(g(r, M.pad)), sector: txt(g(r, M.sector)),
+            tel: txt(g(r, M.tel)).replace(/\.0$/, ""), dir: txt(g(r, M.dir)).replace(/\uFFFD/g, "°"), seg: H(txt(g(r, M.seg))), pad: txt(g(r, M.pad)), sector: txt(g(r, M.sector)),
             tec: txt(g(r, M.tec)), cond: txt(g(r, M.cond)), pr: txt(g(r, M.pr)), ta: txt(g(r, M.ta)), fer: txt(g(r, M.fer)), obs: txt(g(r, M.obs)), prod: txt(g(r, M.prod)), hbs: [], ent: [], ini: "", sinFn, mayor };
           // Fecha de inicio: año (columna h), mes y día del cuadro de anemia; o la columna de inicio del preventivo
           if (kind === "anemia") {
@@ -3519,6 +3520,19 @@ const HBFua = (() => {
         });
         if (!E.activo && !hbSeries(p).length && E.m >= 6 && E.m <= 8) P.citar.push({ p, I, why: "Cumplió " + E.m + " meses sin dosaje de Hb: citar para el tamizaje", k: 0 });
       });
+      // Citas y visitas programadas por el equipo: el día que tocan aparecen; antes, el niño sale de esa lista
+      Store.list().forEach((p) => {
+        if (p.example || !isChild(p)) return;
+        const I = sfInfo(p, d), evs = p.events || [];
+        [["citaProg", "citar"], ["visitaProg", "visita"]].forEach(([f, k]) => {
+          const pr = p[f]; if (!pr || !C.parseDate(pr.date)) return;
+          if (pr.date > d && (pr.at || "") <= d) { P[k] = P[k].filter((x) => x.p.id !== p.id); return; }
+          if (pr.date === d) { P[k] = P[k].filter((x) => x.p.id !== p.id); P[k].push({ p, I, why: (k === "citar" ? "Citado para hoy" : "Visita programada para hoy") + (pr.motivo ? ": " + pr.motivo : ""), k: -1000 }); return; }
+          const late = C.daysBetween(pr.date, d), tipos = k === "citar" ? null : ["Visita domiciliaria"];
+          const vino = evs.some((e) => e.date >= pr.date && e.date <= d && (!tipos || tipos.includes(e.type)));
+          if (late > 0 && late <= 7 && !vino) P[k].push({ p, I, why: (k === "citar" ? "No acudió a la cita del " : "No se registró la visita programada del ") + fmtDate(pr.date) + ": reprogramar", k: -late - 500 });
+        });
+      });
       // Un renglón por niño en cada lista
       Object.keys(P).forEach((k) => {
         const by = new Map(); P[k].forEach((x) => { const o = by.get(x.p.id); if (o) { if (!o.why.includes(x.why)) o.why += "; " + x.why; o.k = Math.min(o.k, x.k); } else by.set(x.p.id, Object.assign({}, x)); });
@@ -3535,6 +3549,8 @@ const HBFua = (() => {
       ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
       back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
       next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+      cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
+      home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5"/></svg>',
       pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>'
     };
     // Google Maps: la dirección con el distrito para que la encuentre mejor
@@ -3576,10 +3592,13 @@ const HBFua = (() => {
         <div class="hz-pc-top"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button>${I.n ? `<span class="hz-chip">SF${Math.min(I.n, 6)}</span>` : ""}</div>
         ${opt && opt.why ? `<p class="hz-why">${esc(opt.why)}</p>` : ""}
         <p class="hz-st"><span class="hz-dot"></span>${esc(E.txt)}${I.last ? `<span class="hz-sub"> · última entrega ${esc(fmtDate(I.last))}</span>` : ""}</p>
+        ${progLinea(p)}
         <p class="hz-meta">${meta}</p>
         ${p.address ? `<p class="hz-meta"><a class="hz-addr" href="${esc(mapsUrl(p.address))}" target="_blank" rel="noopener" title="Ver en Google Maps">${ICO.pin}<span>${esc(p.address)}</span></a></p>` : ""}
         <div class="hz-acts">
           ${tel ? `<a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar ${esc(tel)}</span></a><a class="hz-btn" href="https://wa.me/51${tel.length === 9 ? tel : ""}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ICO.wa}<span>WhatsApp</span></a>` : `<span class="hz-sub">Sin teléfono en la ficha</span>`}
+          <button class="hz-btn" data-prog="cita" data-id="${esc(p.id)}">${ICO.cal}<span>${p.citaProg && p.citaProg.date >= C.today() ? "Cambiar cita" : "Citar"}</span></button>
+          <button class="hz-btn" data-prog="visita" data-id="${esc(p.id)}">${ICO.home}<span>${p.visitaProg && p.visitaProg.date >= C.today() ? "Cambiar visita" : "Programar visita"}</span></button>
           ${opt && opt.lista ? `<button class="hz-btn hz-ok" data-hecho="${esc(opt.lista)}" data-id="${esc(p.id)}" aria-pressed="${opt.done ? "true" : "false"}">${ICO.ok}<span>${opt.done ? "Hecho" : "Marcar hecho"}</span></button>` : ""}
         </div></article>`;
     }
@@ -3594,6 +3613,44 @@ const HBFua = (() => {
       const body = $("modal-body"); body.scrollTop = 0; let el = body.parentElement; while (el && el !== document.body) { el.scrollTop = 0; el = el.parentElement; }
       body.querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
       if (onReady) onReady(body);
+    }
+
+    /* ---- Citar o programar visita para un día ---- */
+    const diaTxt = (d) => { const dt = new Date(d + "T12:00:00"); return ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"][dt.getDay()] + " " + fmtDate(d); };
+    function progLinea(p) {
+      const t = C.today(), out = [];
+      if (p.citaProg && C.parseDate(p.citaProg.date)) { const d = p.citaProg.date, n = C.daysBetween(t, d); out.push(n >= 0 ? `<b>Citado para el ${esc(diaTxt(d))}</b>${n === 0 ? " (hoy)" : n === 1 ? " (mañana)" : " (en " + n + " días)"}` : `Citado el ${esc(diaTxt(d))} (pasó hace ${-n} ${n === -1 ? "día" : "días"})`); }
+      if (p.visitaProg && C.parseDate(p.visitaProg.date)) { const d = p.visitaProg.date, n = C.daysBetween(t, d); out.push(n >= 0 ? `<b>Visita programada para el ${esc(diaTxt(d))}</b>${n === 0 ? " (hoy)" : n === 1 ? " (mañana)" : " (en " + n + " días)"}` : `Visita programada el ${esc(diaTxt(d))} (pasó hace ${-n} ${n === -1 ? "día" : "días"})`); }
+      return out.length ? `<p class="hz-prog-l">${out.join("<br>")}</p>` : "";
+    }
+    function progDialog(id, tipo, volver) {
+      const p = Store.list().find((x) => x.id === id); if (!p) return;
+      const f = tipo === "cita" ? "citaProg" : "visitaProg", cur = p[f] || {}, t = C.today();
+      const def = cur.date && cur.date >= t ? cur.date : C.addDays(t, 1);
+      const rapid = [[0, "Hoy"], [1, "Mañana"], [2, "Pasado mañana"], [7, "En una semana"]];
+      $("modal-body").innerHTML = `<h2>${tipo === "cita" ? "Citar" : "Programar visita domiciliaria"}</h2>
+        <p><b>${esc(p.name)}</b>${p.phone1 ? " · " + esc(p.phone1) : ""}</p>
+        ${tipo === "visita" && p.address ? `<p class="muted">${esc(p.address)}</p>` : ""}
+        <div class="hz-chips" style="margin:8px 0">${rapid.map(([n, l]) => `<button class="hz-fchip" data-rd="${C.addDays(t, n)}">${l}</button>`).join("")}</div>
+        <div class="grid">
+          <label class="field" for="pg-d"><span>${tipo === "cita" ? "Día de la cita" : "Día de la visita"}</span><input type="date" id="pg-d" value="${def}" min="${t}"></label>
+          <label class="field" for="pg-m"><span>Motivo (opcional)</span><input id="pg-m" value="${esc(cur.motivo || "")}" placeholder="${tipo === "cita" ? "Ej.: entrega de SF3 y control de Hb" : "Ej.: inasistencia a su cita"}"></label>
+        </div>
+        <p class="muted" id="pg-txt"></p>
+        <p class="muted">${tipo === "cita" ? "Hasta ese día el niño sale de «Llamar o citar». Ese día aparece como «Citado para hoy» y, si no se registra su atención, al día siguiente sale «No acudió a la cita»." : "Hasta ese día el niño sale de «Visitas». Ese día aparece como «Visita programada para hoy» y, si no se registra la visita, al día siguiente sale para reprogramar."}</p>
+        <div class="actions"><button class="btn primary" id="pg-ok">Guardar</button>${cur.date ? `<button class="btn" id="pg-del">Quitar ${tipo === "cita" ? "la cita" : "la visita"}</button>` : ""}<button class="btn" id="pg-no">Cancelar</button></div>`;
+      $("modal").hidden = false;
+      const upd = () => { const v = $("pg-d").value; $("pg-txt").textContent = C.parseDate(v) ? "Quedará para el " + diaTxt(v) + "." : ""; };
+      upd(); $("pg-d").oninput = upd;
+      $("modal-body").querySelectorAll("[data-rd]").forEach((b) => b.addEventListener("click", () => { $("pg-d").value = b.dataset.rd; upd(); }));
+      const back = () => { planMemo = null; pendMemo = null; infoMemo = null; if (volver) volver(); else closeModal(); };
+      $("pg-no").onclick = () => (volver ? volver() : closeModal());
+      $("pg-ok").onclick = () => {
+        const v = $("pg-d").value; if (!C.parseDate(v)) { toast("Elija un día."); return; }
+        p[f] = { date: v, motivo: $("pg-m").value.trim(), at: t }; Store.save(p);
+        toast((tipo === "cita" ? "Citado para el " : "Visita programada para el ") + diaTxt(v)); back(); render(false);
+      };
+      if ($("pg-del")) $("pg-del").onclick = () => { delete p[f]; Store.save(p); toast(tipo === "cita" ? "Cita quitada" : "Visita quitada"); back(); render(false); };
     }
 
     /* ---- Plan del día ---- */
@@ -3620,6 +3677,7 @@ const HBFua = (() => {
         $("pd-q").oninput = (e) => { planQ = e.target.value; lista(); };
         $("pd-dir").onchange = (e) => { planDir = e.target.checked; $("pd-q").placeholder = planDir ? "Calle, urbanización, AA. HH. o sector" : "Nombre, DNI, HC, teléfono o dirección"; lista(); $("pd-q").focus(); };
         $("pd-list").addEventListener("click", (e) => {
+          const pg = e.target.closest("[data-prog]"); if (pg) { progDialog(pg.dataset.id, pg.dataset.prog, () => planModal()); return; }
           const b = e.target.closest("[data-hecho]"); if (!b) return;
           hechoSet(d, b.dataset.hecho, b.dataset.id, b.getAttribute("aria-pressed") !== "true"); planModal();
         });
@@ -3637,6 +3695,11 @@ const HBFua = (() => {
           html += tarjeta(x, { why: x.why, lista: planTab });
         });
         if (B.length) html += `<h3 class="hz-sec">Hechos (${B.length})</h3>` + B.map((x) => tarjeta(x, { why: x.why, lista: planTab, done: true })).join("");
+        if (planTab !== "tlm") {
+          const f = planTab === "citar" ? "citaProg" : "visitaProg";
+          const F = Store.list().filter((p) => !p.example && p[f] && p[f].date > d && buscaOk(p, planQ, planDir)).sort((a, b) => (a[f].date < b[f].date ? -1 : 1));
+          if (F.length) html += `<h3 class="hz-sec">${planTab === "citar" ? "Citados" : "Visitas programadas"} para otro día (${F.length})</h3>` + F.map((p) => tarjeta({ p, I: sfInfo(p, d) }, { why: p[f].motivo || "" })).join("");
+        }
         $("pd-list").innerHTML = html;
         $("pd-list").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => { planD = ""; closeModal(); }));
       }
@@ -3670,6 +3733,7 @@ const HBFua = (() => {
         const ay = sfChip === "aband" ? "Más de 3 meses sin acudir a su cita. Llamar o visitar para retomar el tratamiento." : sfChip === "sf0" ? "No hay entregas en el cuadro ni en la app: registre la entrega para calcular su cita." : sfChip === "sf6" ? "Completaron las 6 entregas: toca el control de Hb y evaluar el alta." : "Primero los que faltaron a su cita; luego por los días que faltan.";
         $("sf-list").innerHTML = (sfQ.trim() ? `<p class="hz-help"><b>${L.length}</b> ${L.length === 1 ? "niño coincide" : "niños coinciden"} en todo el grupo (todas las SF).</p>` : "") + `<p class="hz-help">${ay} La cita es cuando se acaba el hierro de la última entrega.</p>` + (L.length ? L.map((x) => tarjeta(x)).join("") : `<p class="hz-empty">Nadie en esta lista${sfQ || sfFaltan ? " con ese filtro" : ""}.</p>`);
         $("sf-list").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
+        $("sf-list").querySelectorAll("[data-prog]").forEach((b) => b.addEventListener("click", () => progDialog(b.dataset.id, b.dataset.prog, () => sfModal())));
       }
     }
 
@@ -3779,6 +3843,8 @@ const HBFua = (() => {
       return `<section class="card"><h2>Cuadro del establecimiento</h2>
         ${p.sex ? "" : `<div class="note warn">Falta el sexo de este niño en el cuadro: complételo en Datos del paciente.</div>`}
         <div class="grid"><label class="field" for="f-estadoSeg"><span>Estado del seguimiento</span><select id="f-estadoSeg" data-k="estadoSeg"><option value="">Sin dato</option>${opts}</select><small>Pasa a CONDICION al exportar el cuadro.</small></label></div>
+        ${progLinea(p)}
+        <div class="hz-acts"><button class="hz-btn" data-progf="cita" data-id="${esc(p.id)}">${ICO.cal}<span>${p.citaProg && p.citaProg.date >= C.today() ? "Cambiar cita" : "Citar"}</span></button><button class="hz-btn" data-progf="visita" data-id="${esc(p.id)}">${ICO.home}<span>${p.visitaProg && p.visitaProg.date >= C.today() ? "Cambiar visita" : "Programar visita"}</span></button></div>
         <div class="hz-acts">${telsOf(p.phone1 + " " + (p.phone2 || "")).map((t) => `<button class="hz-btn" data-tel="${esc(t)}" data-nom="${esc(p.name)}">${ICO.tel}<span>${esc(t)}</span></button>`).join("") || `<span class="hz-sub">Sin teléfono registrado</span>`}${p.address ? `<a class="hz-btn" href="${esc(mapsUrl(p.address))}" target="_blank" rel="noopener">${ICO.pin}<span>Ver en Google Maps</span></a>` : ""}</div>
         ${S.length ? `<p>Hb registradas: ${S.map((h) => C.f1(h.v) + (h.date ? " (" + fmtDate(h.date) + ")" : "")).join(" → ")} g/dL</p>` : ""}
         ${c ? `<p class="muted">${[c.inicio ? "Inicio: " + fmtDate(c.inicio) : "", c.episodios && c.episodios.length > 1 ? c.episodios.length + " episodios de anemia" : "", c.entregas && c.entregas.length ? c.entregas.length + " entregas (última " + fmtDate(c.entregas[c.entregas.length - 1]) + ")" : "",
@@ -3943,7 +4009,7 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -5906,7 +5972,7 @@ const HBFua = (() => {
   }
   $("imp-cuadro").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onFile(f); });
   $("imp-add").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onUnirFile(f); });
-  document.addEventListener("click", (e) => { const m = e.target && e.target.closest && e.target.closest("[data-maps]"); const tl = !m && e.target && e.target.closest && e.target.closest("[data-tel]"); if (tl) { e.preventDefault(); e.stopPropagation(); Cuadro.contactar(tl.dataset.tel, tl.dataset.nom); return; } if (!m) return; e.preventDefault(); e.stopPropagation(); Cuadro.abrirMapa(m.dataset.maps); }, true);
+  document.addEventListener("click", (e) => { const m = e.target && e.target.closest && e.target.closest("[data-maps]"); const pf = !m && e.target && e.target.closest && e.target.closest("[data-progf]"); if (pf) { e.preventDefault(); e.stopPropagation(); Cuadro.progDialog(pf.dataset.id, pf.dataset.progf, null); return; } const tl = !m && e.target && e.target.closest && e.target.closest("[data-tel]"); if (tl) { e.preventDefault(); e.stopPropagation(); Cuadro.contactar(tl.dataset.tel, tl.dataset.nom); return; } if (!m) return; e.preventDefault(); e.stopPropagation(); Cuadro.abrirMapa(m.dataset.maps); }, true);
   document.addEventListener("change", (e) => {
     if (!e.target) return;
     if (e.target.dataset && e.target.dataset.qf) { const k = e.target.dataset.qf; qF = Object.assign({}, qF, { [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }); const sm = $("qf-sum"); if (sm) sm.textContent = Cuadro.resumenFiltros(qF); const cb = document.querySelector("[data-act=qf-clear]"); if (cb) cb.disabled = !Cuadro.nFiltros(qF); const i2 = $("q"), full2 = i2 && i2.dataset.q === "full"; listLimit = 40; $("q-res").innerHTML = resultsHtml(full2 ? listLimit : 6, full2); return; }

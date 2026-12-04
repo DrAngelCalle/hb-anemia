@@ -427,10 +427,13 @@ button:disabled { opacity: .55; cursor: default; }
 /* Color de cada app: Lima Norte verde azulado, Lima Centro vino, Nutrición verde.
    --band es el fondo de la franja superior (oscuro en ambos modos, texto blanco). */
 :root, :root[data-app="limanorte"] { --accent: #0d6871; --accent-soft: #dff0f1; --series: #0b7fa3; --band: #0d6871; --band-2: #0a545b; }
+:root[data-app="huayrona"] { --accent: #1f6b4a; --accent-ink: #ffffff; --accent-soft: #e2f1e9; --series: #2f8a60; --band: #1f6b4a; --band-2: #17513a; }
+:root[data-app="huayrona"] label[for^="m-goal"] { display: none; }
 :root[data-app="limacentro"] { --accent: #7a2e4f; --accent-ink: #ffffff; --accent-soft: #f5e3eb; --series: #a23e6b; --band: #7a2e4f; --band-2: #5e2340; }
 :root[data-app="nutricion"] { --accent: #2a7349; --accent-ink: #ffffff; --accent-soft: #e0f1e6; --series: #3a925f; --band: #2a7349; --band-2: #1f5937; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])[data-app="limanorte"] { --accent: #56c3cb; --accent-soft: #143a40; --series: #1aa3c4; --band: #0b4f56; --band-2: #083c42; }
+  :root:not([data-theme="light"])[data-app="huayrona"] { --accent: #7fd1a8; --accent-ink: #0b2a1c; --accent-soft: #163a2a; --series: #5fbf8f; --band: #1a4a35; --band-2: #133827; }
   :root:not([data-theme="light"])[data-app="limacentro"] { --accent: #e893b8; --accent-ink: #2a0c19; --accent-soft: #3d1a2a; --series: #d0709a; --band: #4e1d33; --band-2: #3b1626; }
   :root:not([data-theme="light"])[data-app="nutricion"] { --accent: #7fd3a2; --accent-ink: #0c2a18; --accent-soft: #143322; --series: #55b77f; --band: #1d4d31; --band-2: #163b25; }
 }
@@ -580,11 +583,13 @@ tr.eqnote td { font-size: .9em; padding-top: 2px; }
 }
 /* Color de cada app, con menos saturación: se distinguen sin cansar la vista */
 :root, :root[data-app="limanorte"] { --accent: #22707a; --accent-ink: #ffffff; --accent-soft: #e4f0f1; --series: #3d8c96; }
+:root[data-app="huayrona"] { --accent: #2a7454; --accent-ink: #ffffff; --accent-soft: #e6f3ec; --series: #3f9068; }
 :root[data-app="limacentro"] { --accent: #87405f; --accent-ink: #ffffff; --accent-soft: #f5e8ee; --series: #a65c7c; }
 :root[data-app="nutricion"] { --accent: #2e7453; --accent-ink: #ffffff; --accent-soft: #e3f0e8; --series: #4a9070; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --bg: #121a1d; --surface: #1a2529; --ink: #e3ebee; --muted: #9aacb2; --line: #2b3a40; --field: #152024; }
   :root:not([data-theme="light"])[data-app="limanorte"] { --accent: #6cc2ca; --accent-ink: #082a2e; --accent-soft: #183a3f; --series: #4fa9b2; }
+  :root:not([data-theme="light"])[data-app="huayrona"] { --accent: #8fd6b1; --accent-ink: #0b2a1c; --accent-soft: #1d3a2d; --series: #6cc296; }
   :root:not([data-theme="light"])[data-app="limacentro"] { --accent: #e3a2bf; --accent-ink: #2a0d1a; --accent-soft: #3a2230; --series: #c9809f; }
   :root:not([data-theme="light"])[data-app="nutricion"] { --accent: #8dd1ab; --accent-ink: #0c2a18; --accent-soft: #1a3527; --series: #63b088; }
 }
@@ -732,13 +737,66 @@ nav.tabs.sub button { min-width: 44px; padding-left: 4px; padding-right: 4px; fo
 .tipo-np { display: grid; gap: 10px; margin: 8px 0 4px; }
 .tipo-np .btn { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-height: 64px; padding: 12px 14px; gap: 2px; white-space: normal; }
 .tipo-np .btn small { font-weight: 400; color: inherit; opacity: .9; font-size: .85em; }
+/* v2.30: cuadro del establecimiento (importar, exportar y lista de seguimiento) */
+.tw { overflow-x: auto; }
+.sev-txt { color: var(--sev, #b3261e); }
+ul.rowlist small { line-height: 1.45; }
+table.mini { border-collapse: collapse; width: 100%; font-size: .85em; }
+table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--line, #ddd); text-align: left; }
+/* v2.30: vista clara del plan del día y de pacientes por SF */
+.hz-home h2 { margin-top: 4px; }
+.hz-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 14px; }
+.hz-bt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 10px; font-size: 14px; line-height: 1.25; border-radius: 12px; border: 1px solid var(--line); background: var(--accent-soft); color: var(--ink); cursor: pointer; font: inherit; font-weight: 600; min-height: 88px; }
+.hz-bt .hz-n { font-size: 30px; line-height: 1.05; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.hz-bt-bad { background: var(--sev-soft); } .hz-bt-bad .hz-n, .hz-bad { color: var(--sev); }
+.hz-bt small { font-weight: 600; font-size: 12.5px; }
+.hz-head { position: sticky; top: -1px; z-index: 2; background: var(--surface); padding-bottom: 8px; display: flex; flex-direction: column; gap: 10px; }
+.hz-head h2 { margin: 0; }
+.hz-day { display: flex; align-items: center; gap: 8px; }
+.hz-ib { width: 42px; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.hz-ib svg, .hz-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hz-dl { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.hz-dl input { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
+.hz-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.hz-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.hz-tab b { font-size: 20px; line-height: 1.1; }
+.hz-tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.hz-q { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+.hz-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .hz-row .hz-q { flex: 1 1 220px; }
+.hz-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.hz-fchip { flex: none; display: flex; flex-direction: column; align-items: flex-start; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.hz-fchip b { font-size: 15px; } .hz-fchip small { font-size: 11.5px; color: var(--sev); font-weight: 600; }
+.hz-fchip { flex-direction: row; align-items: baseline; gap: 6px; }
+.hz-fchip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); } .hz-fchip[aria-pressed="true"] small { color: inherit; }
+.hz-fchip-bad[aria-pressed="true"] { background: var(--sev); border-color: var(--sev); color: #fff; }
+.hz-prog { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--muted); margin-top: 4px; }
+.hz-bar { flex: 1; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; } .hz-bar i { display: block; height: 100%; background: var(--ok); }
+.hz-help { font-size: 13.5px; color: var(--muted); margin: 8px 0; }
+.hz-empty { padding: 18px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; }
+.hz-sec { font-size: 14px; margin: 16px 0 6px; color: var(--muted); }
+.hz-pc { border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 12px; padding: 12px 12px 10px; margin: 8px 0; background: var(--surface); }
+.hz-pc p { margin: 3px 0; }
+.hz-late { border-left-color: var(--sev); } .hz-today, .hz-soon { border-left-color: var(--leve, #c99a06); } .hz-ok { border-left-color: var(--ok); }
+.hz-done { opacity: .55; }
+.hz-pc-top { display: flex; align-items: flex-start; gap: 8px; justify-content: space-between; }
+.hz-name { background: none; border: 0; padding: 0; text-align: left; font: inherit; font-size: 16px; font-weight: 700; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.hz-chip { flex: none; font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.hz-why { font-weight: 600; font-size: 14.5px; }
+.hz-st { font-size: 14px; font-weight: 600; }
+.hz-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.hz-late .hz-st { color: var(--sev); } .hz-late .hz-dot { background: var(--sev); }
+.hz-today .hz-dot, .hz-soon .hz-dot { background: var(--leve, #c99a06); } .hz-ok .hz-dot { background: var(--ok); }
+.hz-sub { font-weight: 400; color: var(--muted); font-size: 13px; }
+.hz-meta { font-size: 13px; color: var(--muted); }
+.hz-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hz-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.hz-ok[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+
 /* v2.29: quitar un código del resumen del HIS */
 .his-res td.del, .his-res th:last-child { width: 44px; padding: 0; text-align: center; }
 .his-res .his-del { min-width: 44px; min-height: 44px; padding: 0; color: var(--sev, #a33); }
 .his-res th, .his-res td { padding: 6px 4px; }
 .his-res td:first-child { word-break: break-word; hyphens: auto; }
-/* v2.30: agregar pacientes de otra app */
-.merge-sum { margin: 8px 0; padding-left: 18px; display: grid; gap: 8px; }
 
 .brand { display: flex; flex-direction: column; gap: 4px; }
 </style>
@@ -772,7 +830,8 @@ nav.tabs.sub button { min-width: 44px; padding-left: 4px; padding-right: 4px; fo
 <div class="modal" id="modal" hidden><div id="modal-body" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <input type="file" id="imp" accept=".json,application/json" hidden>
-<input type="file" id="imp2" accept=".json,application/json" hidden>
+<input type="file" id="imp-cuadro" hidden>
+<input type="file" id="imp-add" hidden>
 
 <script id="logic">
 /* Lógica clínica: funciones puras, sin DOM. Fuentes: NTS 213-MINSA/DGIESP-2024 (RM 251-2024, RM 429-2024)
@@ -1178,10 +1237,11 @@ const Clin = (() => {
   const norm = (s) => String(s == null ? "" : s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
   const ymOf = (s) => String(s || "").slice(0, 7);
   const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
-  function matches(p, q) {
+  function matches(p, q, dir) {
     const t = norm(q).split(/\s+/).filter(Boolean);
     if (!t.length) return true;
-    const hay = norm(p.name) + " " + (p.dni || "") + " " + norm(p.hc) + " " + (p.phone1 || "") + " " + (p.phone2 || "") + " " + norm(p.madreNombre) + " " + (p.madreDni || "");
+    const adr = norm(p.address) + " " + norm(p.cuadro && p.cuadro.sector);
+    const hay = dir ? adr : norm(p.name) + " " + (p.dni || "") + " " + norm(p.hc) + " " + (p.phone1 || "") + " " + (p.phone2 || "") + " " + norm(p.madreNombre) + " " + (p.madreDni || "") + " " + adr;
     return t.every((x) => hay.includes(x));
   }
   // Semanas de gestación proyectadas desde la fecha en que se registraron
@@ -1353,6 +1413,13 @@ const Clin = (() => {
       beneficiarios: true, otrosText: "adolescentes, madres u otros", otrosShort: "Otros",
       buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["gest", "Gestantes"], ["adol", "Adolescentes mujeres de 12 a 17 años"], ["madre", "Madres de niñas y niños menores de 3 años"], ["fuera", "Fuera de la población objetivo"]],
       bucketOf: (g) => (g === "gest" ? "gest" : g === "rnbp" || g === "lt6" || g === "m6_11" ? "m0" : g === "m12_23" || g === "m24_35" ? "m1" : "fuera") }
+    ,huayrona: { id: "huayrona", name: "Anemia CS La Huayrona", org: "CS La Huayrona · San Juan de Lurigancho", appCode: "ACLH", cuadro: true, sinMetas: true,
+      sub: "CS La Huayrona · Anemia en menores de 36 meses y gestantes",
+      target: ["rnbp", "lt6", "m6_11", "m12_23", "m24_35", "gest"], targetText: "niñas y niños menores de 36 meses y gestantes", kidsShort: "< 36 meses",
+      goalC: 250, goalS: 51, goalV: 20, goalE: 3, second: "Telemonitoreo", secondTypes: ["Telemonitoreo", "Teleconsulta", "Teleorientación"], secondKey: "tele",
+      secondLabel: "Telemonitoreos, teleconsultas y teleorientaciones", secondOne: "telemonitoreo, teleconsulta o teleorientación", secondMany: "telemonitoreos y teleconsultas",
+      buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["gest", "Gestantes"], ["fuera", "Fuera de la población objetivo"]],
+      bucketOf: (g) => (g === "gest" ? "gest" : g === "rnbp" || g === "lt6" || g === "m6_11" ? "m0" : g === "m12_23" || g === "m24_35" ? "m1" : "fuera") }
     ,nutricion: { id: "nutricion", name: "HB Nutrición", org: "DIRIS Lima Centro", appCode: "HBNU", fuaKind: "nutricion", nutricion: true,
       sub: "DIRIS Lima Centro · Atención nutricional de menores de 36 meses (prioridad menores de 12 meses) y gestantes con suplementación preventiva o tratamiento de anemia",
       target: ["rnbp", "lt6", "m6_11", "m12_23", "m24_35", "gest"], targetText: "niñas y niños menores de 36 meses y gestantes", kidsShort: "< 36 meses",
@@ -1374,7 +1441,7 @@ const Clin = (() => {
   const mainType = () => PROF.mainType || "Consulta médica";
   const secondTypes = () => PROF.secondTypes || [PROF.second];
   const isSecond = (t) => secondTypes().includes(t);
-  const teleTypes = () => (PROF.id === "limacentro" || PROF.id === "nutricion" ? ["Telemonitoreo", "Teleconsulta", "Teleorientación"] : ["Telemonitoreo", "Teleconsulta"]);
+  const teleTypes = () => (PROF.id === "limacentro" || PROF.id === "nutricion" || PROF.id === "huayrona" ? ["Telemonitoreo", "Teleconsulta", "Teleorientación"] : ["Telemonitoreo", "Teleconsulta"]);
   const isTarget = (g) => TARGET.includes(g);
   const bucketOf = (g) => PROF.bucketOf(g);
   const popOf = (g) => (g === "gest" ? "gest" : isTarget(g) ? "ninos" : "otros");
@@ -1590,7 +1657,7 @@ const Clin = (() => {
   }
 
   function reportText(R, meta, notes, label, fmt) {
-    return PROF.id === "nutricion" ? reportTextNU(R, meta, notes, label, fmt) : PROF.id === "limacentro" ? reportTextLC(R, meta, notes, label, fmt) : reportTextLN(R, meta, notes, label, fmt);
+    return PROF.id === "nutricion" ? reportTextNU(R, meta, notes, label, fmt) : PROF.id === "limacentro" || PROF.id === "huayrona" ? reportTextLC(R, meta, notes, label, fmt) : reportTextLN(R, meta, notes, label, fmt);
   }
   const NUTRI = [["normal", "Normal"], ["riesgo", "Riesgo nutricional"], ["dna", "Desnutrición aguda"], ["talla", "Talla baja / desnutrición crónica"], ["sobrepeso", "Sobrepeso"], ["obesidad", "Obesidad"],
     ["gest_bajo", "Gestante con bajo peso"], ["gest_adec", "Gestante con ganancia de peso adecuada"], ["gest_exceso", "Gestante con ganancia de peso excesiva"]];
@@ -2165,7 +2232,7 @@ const HBRegXlsx = (() => {
   }
   function b64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
   const crc32hex = (bytes) => ("00000000" + crc32(bytes).toString(16)).slice(-8);
-  return { build, b64, sheetXml, crc32hex };
+  return { build, b64, sheetXml, crc32hex, zip };
 })();
 </script>
 
@@ -2759,66 +2826,6 @@ const HBFua = (() => {
       });
       return n;
     }
-    /* Agregar pacientes de otra app (v2.30): suma sin reemplazar ni borrar nada.
-       Mismo paciente = mismo DNI, misma historia clínica, o mismo nombre y fecha de nacimiento (o ya importado antes desde ese archivo). */
-    const normName = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-    const normId = (s) => String(s || "").replace(/\s+/g, "").toUpperCase();
-    const isEmpty = (v) => v == null || v === "" || (Array.isArray(v) && !v.length);
-    const KEEP = ["id", "ym", "createdDate", "updated", "events", "his", "example", "imp", "motherId", "hisFor"];
-    const sameEv = (a, b) => (a.id && a.id === b.id) || (a.date && a.date === b.date && (a.type || "") === (b.type || ""));
-    function mergePlan(list, srcApp) {
-      const mine = Array.from(patients.values()).filter((p) => !p.example);
-      const by = (fn) => { const M = new Map(); mine.forEach((p) => { const k = fn(p); if (k && !M.has(k)) M.set(k, p); }); return M; };
-      const byDni = by((p) => normId(p.dni)), byHc = by((p) => normId(p.hc)), byNd = by((p) => (normName(p.name) && p.dob ? normName(p.name) + "|" + p.dob : "")),
-        byImp = new Map(); mine.forEach((p) => (p.imp || []).forEach((k) => byImp.set(k, p)));
-      const items = [];
-      (list || []).forEach((raw) => {
-        if (!raw || typeof raw !== "object" || raw.example) return;
-        const src = normalize(clone(raw)), key = (srcApp || "app") + ":" + (src.id || "");
-        const match = (src.id && byImp.get(key)) || byDni.get(normId(src.dni)) || byHc.get(normId(src.hc)) || byNd.get(normName(src.name) && src.dob ? normName(src.name) + "|" + src.dob : "") || null;
-        const evs = (src.events || []).filter((e) => e && typeof e === "object");
-        if (!match) { items.push({ kind: "new", src, key, evs }); return; }
-        const add = evs.filter((e) => !match.events.some((x) => sameEv(x, e)));
-        const fill = Object.keys(src).filter((k) => !KEEP.includes(k) && typeof src[k] !== "boolean" && !isEmpty(src[k]) && isEmpty(match[k]));
-        items.push({ kind: "old", src, key, evs: add, fill, match });
-      });
-      // un mismo paciente repetido dentro del archivo cuenta una sola vez como nuevo
-      const seen = new Map(); items.filter((x) => x.kind === "new").forEach((x) => { const k = normId(x.src.dni) || normId(x.src.hc) || (normName(x.src.name) && x.src.dob ? normName(x.src.name) + "|" + x.src.dob : ""); if (!k) return; if (seen.has(k)) { x.kind = "dup"; x.into = seen.get(k); } else seen.set(k, x); });
-      const nuevos = items.filter((x) => x.kind === "new"), viejos = items.filter((x) => x.kind === "old");
-      return { items, nuevos: nuevos.length, existentes: viejos.length, evNuevos: nuevos.reduce((t, x) => t + x.evs.length, 0) + items.filter((x) => x.kind === "dup").reduce((t, x) => t + x.evs.length, 0),
-        evSuma: viejos.reduce((t, x) => t + x.evs.length, 0), conDatos: viejos.filter((x) => x.fill.length).length, sinCambios: viejos.filter((x) => !x.evs.length && !x.fill.length).length };
-    }
-    function mergeApply(plan) {
-      const ids = new Set(patients.keys()), evIds = new Set(), idMap = {};
-      patients.forEach((p) => (p.events || []).forEach((e) => e.id && evIds.add(e.id)));
-      const evClone = (e) => { const c = clone(e); if (!c.id || evIds.has(c.id)) c.id = newId("e"); evIds.add(c.id); return c; };
-      const byDate = (a, b) => String(a.date || "").localeCompare(String(b.date || ""));
-      const touched = [];
-      plan.items.forEach((x) => {
-        if (x.kind === "new") {
-          const p = x.src; p.events = x.evs.map(evClone).sort(byDate);
-          const oldId = p.id; if (!/^[A-Za-z0-9_.~:@+-]{1,80}$/.test(p.id || "") || ids.has(p.id)) p.id = newId("p");
-          ids.add(p.id); if (oldId) idMap[oldId] = p.id;
-          if (!/^\d{4}-\d{2}$/.test(p.ym)) p.ym = C.ymOf(p.createdDate) || C.ymOf(C.today());
-          p.imp = x.src.id ? [x.key] : []; delete p.hisFor;
-          patients.set(p.id, p); touched.push(p); x.done = p;
-        } else if (x.kind === "old") {
-          const p = x.match; if (x.src.id) idMap[x.src.id] = p.id;
-          x.fill.forEach((k) => { p[k] = clone(x.src[k]); });
-          const add = x.evs.filter((e) => !p.events.some((y) => sameEv(y, e)));
-          if (add.length) p.events = p.events.concat(add.map(evClone)).sort(byDate);
-          if (x.src.id && !(p.imp || []).includes(x.key)) p.imp = (p.imp || []).concat(x.key);
-          touched.push(p);
-        }
-      });
-      plan.items.filter((x) => x.kind === "dup").forEach((x) => { const p = x.into.done; if (!p) return; if (x.src.id) idMap[x.src.id] = p.id;
-        const add = x.evs.filter((e) => !p.events.some((y) => sameEv(y, e))); if (add.length) p.events = p.events.concat(add.map(evClone)).sort(byDate); });
-      // vínculo madre-hijo: se traduce a los ids de este equipo; nunca se cambia un vínculo que ya existe
-      plan.items.forEach((x) => { const p = x.kind === "new" ? x.done : x.kind === "old" ? x.match : null; if (!p || !x.src.motherId) return;
-        const m = idMap[x.src.motherId]; if (x.kind === "new") p.motherId = m || ""; else if (!p.motherId && m && m !== p.id) p.motherId = m; });
-      touched.forEach((p) => save(p));
-      return touched.length;
-    }
     function status() {
       if (st.mode === "pending") return { tone: "busy", text: "Conectando con el almacenamiento…" };
       if (st.error) return { tone: "err", text: st.error };
@@ -2848,12 +2855,12 @@ const HBFua = (() => {
       } catch (e) { /* nada que borrar */ }
     }
     return { st, init, save, create, remove, discardIfEmpty, list, get, children, meta: () => meta, setMeta, loadNotes, getNotes, addNote, delNote,
-      exportAll, importAll, mergePlan, mergeApply, status, retry, flush, count: () => patients.size, photoGet, photoPut, photoDel };
+      exportAll, importAll, status, retry, flush, count: () => patients.size, photoGet, photoPut, photoDel };
   })();
 
   /* ================= Estado de la interfaz ================= */
   const ROUTES = ["inicio", "pacientes", "paciente", "reporte", "ajustes", "sesiones"], PTABS = ["ficha", "evaluacion", "atenciones", "his", "fua"];
-  let route = "inicio", ptab = "ficha", cur = null, q = "", listLimit = 40, draft = blankDraft(), lk = { q: "", as: "mother" };
+  let route = "inicio", ptab = "ficha", cur = null, q = "", qDir = false, listLimit = 40, draft = blankDraft(), lk = { q: "", as: "mother" };
   let repYm = "", noteDraft = blankNote(), DL = null, stale = false, dOpen = {}, refTab = "m0";
 
   function derive(p) {
@@ -3027,6 +3034,819 @@ const HBFua = (() => {
   const sel = (id, attr, value, opts) => `<select id="${id}" ${attr}>${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
   const pname = (p) => esc(p.name || "Paciente sin nombre");
   const openBtn = (p) => `<button class="linkbtn" data-act="open" data-id="${esc(p.id)}">${pname(p)}</button>`;
+  /* ================= v2.30: Cuadro del establecimiento (Excel de anemia y suplementación) =================
+     Importa el Excel que llena el equipo del establecimiento (hojas ANEMIA, PREVENTIVO, 4 MESES y demás),
+     corrige las Hb que Excel guardó como fecha (11.2 → 11-feb), une a cada niño con su ficha sin duplicar
+     y exporta de vuelta el cuadro con la Hb como número y códigos fijos. Todo ocurre en el equipo, sin internet. */
+  const Cuadro = (() => {
+    const ESTADOS = [["en_tto", "En tratamiento"], ["reinicio", "Reinicio"], ["recuperado", "Recuperado"], ["abandono", "Abandono"], ["traslado", "Traslado u otro establecimiento"], ["preventivo", "Suplementación preventiva"], ["alta", "Alta"]];
+    const estTxt = (k) => (ESTADOS.find((x) => x[0] === k) || [k, k || "Sin dato"])[1];
+    const MESES = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SETIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
+    const H = (s) => String(s == null ? "" : s).toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+    const iso = (y, m, d) => { const dt = new Date(Date.UTC(y, m - 1, d)); return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : ""; };
+    const fromSerial = (n) => { const dt = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 864e5); return iso(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()); };
+    const r1 = (v) => Math.round(v * 10) / 10;
+
+    /* ---------- Lectura del .xlsx (ZIP + XML) ---------- */
+    async function unzip(buf) {
+      const u8 = new Uint8Array(buf), dv = new DataView(buf), out = new Map();
+      let e = -1; for (let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+      if (e < 0) throw new Error("El archivo no es un Excel .xlsx válido.");
+      const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+      const dec = new TextDecoder();
+      for (let k = 0; k < n; k++) {
+        if (dv.getUint32(p, true) !== 0x02014b50) break;
+        const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+        const name = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+        p += 46 + nl + xl + cl;
+        if (!/^(xl\/(workbook\.xml|sharedStrings\.xml|styles\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml))$/.test(name)) continue;
+        const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), data = u8.subarray(start, start + csize);
+        if (method === 0) out.set(name, data);
+        else if (method === 8) {
+          if (typeof DecompressionStream === "undefined") throw new Error("Este navegador no puede abrir archivos .xlsx comprimidos. Actualice Chrome o el WebView de Android.");
+          const ab = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
+          out.set(name, new Uint8Array(ab));
+        }
+      }
+      return out;
+    }
+    const xmlOf = (files, name) => { const b = files.get(name); return b ? new DOMParser().parseFromString(new TextDecoder().decode(b), "application/xml") : null; };
+    const colIdx = (ref) => { let n = 0; for (const ch of ref.replace(/\d+/g, "")) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+    async function readXlsx(buf) {
+      const files = await unzip(buf);
+      const wb = xmlOf(files, "xl/workbook.xml"); if (!wb) throw new Error("El archivo no es un Excel .xlsx válido.");
+      const rels = {}, rx = xmlOf(files, "xl/_rels/workbook.xml.rels");
+      if (rx) Array.from(rx.getElementsByTagName("Relationship")).forEach((r) => { rels[r.getAttribute("Id")] = r.getAttribute("Target"); });
+      const sst = [], sx = xmlOf(files, "xl/sharedStrings.xml");
+      if (sx) Array.from(sx.getElementsByTagName("si")).forEach((si) => { sst.push(Array.from(si.getElementsByTagName("t")).map((t) => t.textContent).join("")); });
+      const dateStyle = [], st = xmlOf(files, "xl/styles.xml");
+      if (st) {
+        const fmts = {}; Array.from(st.getElementsByTagName("numFmt")).forEach((f) => { fmts[f.getAttribute("numFmtId")] = f.getAttribute("formatCode") || ""; });
+        const isDateFmt = (id) => { id = +id; if ((id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58)) return true; const c = (fmts[id] || "").replace(/"[^"]*"|\[[^\]]*\]|\\./g, ""); return /[dmy]/i.test(c) && !/^[#0.,% ]*$/.test(c); };
+        const xfs = st.getElementsByTagName("cellXfs")[0];
+        if (xfs) Array.from(xfs.getElementsByTagName("xf")).forEach((xf) => dateStyle.push(isDateFmt(xf.getAttribute("numFmtId") || 0)));
+      }
+      const sheets = [];
+      Array.from(wb.getElementsByTagName("sheet")).forEach((s) => {
+        const rid = s.getAttribute("r:id") || s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+        let tgt = rels[rid] || ""; tgt = tgt.replace(/^\/?xl\//, "").replace(/^\//, "");
+        const doc = xmlOf(files, "xl/" + tgt); if (!doc) return;
+        const rows = [];
+        Array.from(doc.getElementsByTagName("row")).forEach((row) => {
+          const ri = (+row.getAttribute("r") || rows.length + 1) - 1, cells = [];
+          Array.from(row.getElementsByTagName("c")).forEach((c, k) => {
+            const ref = c.getAttribute("r"), ci = ref ? colIdx(ref) : k, t = c.getAttribute("t") || "n", sIdx = +(c.getAttribute("s") || 0);
+            const vEl = c.getElementsByTagName("v")[0]; let v = vEl ? vEl.textContent : null;
+            if (t === "s") v = v == null ? null : sst[+v];
+            else if (t === "inlineStr") v = Array.from(c.getElementsByTagName("t")).map((x) => x.textContent).join("");
+            else if (t === "n" && v != null && v !== "") v = +v;
+            if (v == null || v === "") return;
+            cells[ci] = { v, d: t === "n" && !!dateStyle[sIdx], ref: ref || "" };
+          });
+          rows[ri] = cells;
+        });
+        sheets.push({ name: s.getAttribute("name") || "Hoja", rows });
+      });
+      return sheets;
+    }
+
+    /* ---------- Valores de celda ---------- */
+    const txt = (c) => (c == null ? "" : c.d ? fromSerial(c.v) : String(c.v).trim());
+    function dateOf(c) {
+      if (!c) return "";
+      if (typeof c.v === "number") return c.v > 20000 && c.v < 80000 ? fromSerial(c.v) : "";
+      const s = String(c.v).trim(); let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/.exec(s);
+      if (m) { let y = +m[3]; if (y < 100) y += 2000; return iso(y, +m[2], +m[1]); }
+      m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? iso(+m[1], +m[2], +m[3]) : "";
+    }
+    // Hb: número, texto («10,8») o la fecha en que Excel convirtió lo escrito (11.2 → 11-feb)
+    function hbOf(c) {
+      if (!c) return null;
+      if (typeof c.v === "number") {
+        if (c.d || c.v > 1000) { const ds = fromSerial(c.v); if (!ds) return { bad: true, raw: String(c.v) }; const d = +ds.slice(8, 10), mo = +ds.slice(5, 7);
+          return d >= 5 && d <= 18 ? { v: r1(d + mo / 10), fix: true, raw: ds.slice(8, 10) + "/" + ds.slice(5, 7) } : { bad: true, raw: ds }; }
+        return c.v >= 4 && c.v <= 20 ? { v: r1(c.v) } : null;
+      }
+      const s = String(c.v).trim(), m = /(^|[^\d])(\d{1,2})(?:[.,](\d))?(?!\d)/.exec(s);
+      if (!m) return null; const v = +(m[2] + (m[3] ? "." + m[3] : ""));
+      return v >= 4 && v <= 20 ? { v } : null;
+    }
+
+    /* ---------- Hojas del cuadro ---------- */
+    function sheetKind(name, hdr) {
+      const n = H(name), has = (x) => hdr.includes(x);
+      if (/ANEMIA/.test(n) || (has("PATERNO") && hdr.some((h) => /^TAMIZAJE/.test(h)))) return "anemia";
+      if (/PREVENT/.test(n) || has("HB 6M")) return "prev";
+      if (/4 ?MESE/.test(n) && !/VISITA/.test(n)) return "m4";
+      return "otra";
+    }
+    function headerRow(rows) {
+      for (let i = 0; i < Math.min(rows.length, 6); i++) {
+        const r = rows[i] || []; const hs = r.map((c) => (c && typeof c.v === "string" ? H(c.v) : ""));
+        if (hs.filter((h) => /PATERNO|APELLIDO/.test(h)).length && hs.some((h) => /NOMBRE/.test(h))) return i;
+      }
+      return -1;
+    }
+    function colMap(hr) {
+      const hs = hr.map((c) => (c == null ? "" : typeof c.v === "number" && !c.d ? String(c.v) : H(c.v)));
+      const first = (...alts) => { for (const a of alts) { const i = hs.findIndex((h) => (a instanceof RegExp ? a.test(h) : h === a)); if (i >= 0) return i; } return -1; };
+      const all = (re) => hs.map((h, i) => (re.test(h) ? i : -1)).filter((i) => i >= 0);
+      const dni = first(/^DNI/);
+      let hc = first("HC", "H.C", "H. C.", "HISTORIA_CLINICA", "HISTORIA CLINICA", "N HC");
+      if (hc < 0 && dni > 0 && /^\d+$/.test(hs[dni - 1])) hc = dni - 1;   // PREVENTIVO: la columna de HC lleva un número como título
+      const ent = [], prog = [];
+      hs.forEach((h, i) => {
+        const m = /^FECHA (\d)\D{0,3} ?TLM/.exec(h);
+        if (m) prog.push({ tipo: "tlm", label: (m[1] === "1" ? "1.er" : m[1] + ".°") + " telemonitoreo (programado en el cuadro)", plan: i, hecho: [i + 1, i + 2] });
+        if (h === "DESDE" && hs[i + 1] === "HASTA") {
+          const done = [i + 2, i + 3].filter((j) => /^(POR|VISITO|VISITÓ)$/.test(hs[j] || ""));
+          const n = prog.filter((x) => x.tipo === "visita").length + 1;
+          prog.push({ tipo: "visita", label: "Visita domiciliaria " + n + " programada en el cuadro", desde: i, hasta: i + 1, hecho: done });
+        }
+      });
+      for (let k = 1; k <= 6; k++) { const i = hs.findIndex((h, j) => h === String(k) && j > Math.max(dni, 0)); if (i >= 0) ent.push(i); }
+      return {
+        pat: first("PATERNO", "APELLIDO_PATERNO_PACIENTE", "APELLIDO PATERNO", "APELLIDO P.", "APELLIDO"),
+        mat: first("MATERNO", "APELLIDO_MATERNO_PACIENTE", "APELLIDO MATERNO", "APELLIDO M.", "A. MATERNO", "A.MATERNO"),
+        nom: first("NOMBRES_PACIENTE", "NOMBRES PACIENTE", "NOMBRES", "NOMBRE", /^NOMBRE(?!.*MADRE)/),
+        dob: first("FN", "F.N", "F. N.", "FECHA_NACIMIENTO_PACIENTE", "FECHA DE NACIMIENTO", "F. NAC", "FECHA NAC"),
+        dni, hc, sex: first("SEXO", "GENERO"), tel: first("TELEFONO", "TLF", "CELULAR", "TELF"), dir: first(/^DIRECCION/),
+        seg: first("SEGURO"), pad: first("PADRON"), sector: first("SECTOR"),
+        anio: first("H", "ANO", "AÑO"), mes: first("MES", "MES 4 MESES"), dia: first("DIA"), tec: first("TECNICA"),
+        hb: first("HB"), tz: all(/^TAMIZAJE ?\d$/).slice(0, 5), cond: first("CONDICION"), pr: first(/^PR\b/), ta: first("TA"),
+        fer: first("FERRITINA"), obs: first("OBSERVACIONES"), ent, prog,
+        hb6: first("HB 6M"), hb3: first(/^HB A LOS 3/), prod: first("SULFATO O MICRONUTRIENTE"), ini: first("INICIO DE LOS 6M", "INICIO DE LOS 1M", "INICIO DE HIERRO")
+      };
+    }
+    function condCode(s, kind) {
+      const t = H(s);
+      if (/RECUPERAD|EXITO/.test(t)) return "recuperado";
+      if (/ESSALUD|MUDO|SE FUERON|TRASLAD|OTRO ESTABLEC/.test(t)) return "traslado";
+      if (/REINICIO/.test(t)) return "reinicio";
+      if (/ABANDONO/.test(t)) return "abandono";
+      if (/ALTA/.test(t)) return "alta";
+      return kind === "anemia" ? "en_tto" : "preventivo";
+    }
+
+    function parse(sheets, fileName) {
+      const t = C.today(), recs = [], fixes = [], bads = [], stat = { hojas: [], omit36: 0, sinFn: 0 };
+      sheets.forEach((sh) => {
+        const hi = headerRow(sh.rows); if (hi < 0) return;
+        const hr = sh.rows[hi] || [], hdr = hr.map((c) => (c ? H(c.v) : "")), kind = sheetKind(sh.name, hdr), M = colMap(hr);
+        if (M.pat < 0 || M.nom < 0) return;
+        const g = (r, i) => (i >= 0 ? r[i] : null);
+        let n = 0;
+        for (let ri = hi + 1; ri < sh.rows.length; ri++) {
+          const r = sh.rows[ri]; if (!r) continue;
+          const pat = txt(g(r, M.pat)), nom = txt(g(r, M.nom)); if (!pat && !nom) continue;
+          const dob = dateOf(g(r, M.dob));
+          if (dob && dob > t) continue;
+          const age = dob ? C.ageAt(dob, t) : null, sinFn = !dob, mayor = !!age && age.months >= 36;
+          if (sinFn) stat.sinFn++; else if (mayor) stat.omit36++;
+          n++;
+          const clean = (x) => x.replace(/(^|\s)[-.*?]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
+          const name = clean(pat + " " + txt(g(r, M.mat))) + (clean(nom) ? ", " + clean(nom) : "");
+          const dniRaw = txt(g(r, M.dni)).replace(/\D/g, ""), dni = dniRaw.length >= 7 && dniRaw.length <= 8 ? dniRaw.padStart(8, "0") : "";
+          const sx = H(txt(g(r, M.sex)));
+          const rec = { kind, hoja: sh.name, name: name.toUpperCase(), dni, hc: txt(g(r, M.hc)).replace(/\.0$/, ""), dob, sex: /^F/.test(sx) ? "F" : /^M/.test(sx) ? "M" : "",
+            tel: txt(g(r, M.tel)).replace(/\.0$/, ""), dir: txt(g(r, M.dir)), seg: H(txt(g(r, M.seg))), pad: txt(g(r, M.pad)), sector: txt(g(r, M.sector)),
+            tec: txt(g(r, M.tec)), cond: txt(g(r, M.cond)), pr: txt(g(r, M.pr)), ta: txt(g(r, M.ta)), fer: txt(g(r, M.fer)), obs: txt(g(r, M.obs)), prod: txt(g(r, M.prod)), hbs: [], ent: [], ini: "", sinFn, mayor };
+          // Fecha de inicio: año (columna h), mes y día del cuadro de anemia; o la columna de inicio del preventivo
+          if (kind === "anemia") {
+            const y = +txt(g(r, M.anio)), mi = MESES.indexOf(H(txt(g(r, M.mes))).replace("SEPTIEMBRE", "SETIEMBRE").split(" ")[0]), d = parseInt(txt(g(r, M.dia)), 10);
+            if (y >= 2015 && y <= 2100 && mi >= 0 && d >= 1) rec.ini = iso(y, mi + 1, d);
+            else if (mi >= 0 && d >= 1 && dob) {   // sin año: el primer año en que el niño ya tenía 5 meses o más
+              const min = C.addMonths(dob, 5);
+              for (let yy = +dob.slice(0, 4); yy <= +t.slice(0, 4); yy++) { const x = iso(yy, mi + 1, d); if (x && x >= min && x <= t) { rec.ini = x; rec.iniEst = true; break; } }
+            }
+          } else rec.ini = dateOf(g(r, M.ini));
+          if (rec.ini && (rec.ini > t || (dob && rec.ini < dob))) rec.ini = "";
+          const addHb = (c, src) => {
+            const h = hbOf(c); if (!h) return;
+            if (h.bad) { bads.push({ name: rec.name, hoja: sh.name, ref: c.ref, raw: h.raw, src }); return; }
+            if (h.fix) fixes.push({ name: rec.name, hoja: sh.name, ref: c.ref, raw: h.raw, v: h.v, src });
+            rec.hbs.push({ v: h.v, src });
+          };
+          if (kind === "anemia") { addHb(g(r, M.hb), "Hb inicial"); M.tz.forEach((i, k) => addHb(r[i], "Tamizaje " + (k + 1))); }
+          else { addHb(g(r, M.hb6), "Hb 6 meses"); addHb(g(r, M.hb3), "Hb a los 3 meses"); }
+          // Si el 1.er tamizaje repite la Hb inicial, se cuenta una sola vez
+          if (kind === "anemia" && rec.hbs.length > 1 && rec.hbs[0].src === "Hb inicial" && rec.hbs[1].src === "Tamizaje 1" && rec.hbs[0].v === rec.hbs[1].v) rec.hbs.splice(1, 1);
+          rec.sf = 0;
+          M.ent.forEach((i, k) => { const d = dateOf(r[i]); if (d && d <= t && (!dob || d >= dob)) { rec.ent.push(d); rec.sf = k + 1; } });
+          rec.prog = [];
+          M.prog.forEach((x) => {
+            const hecho = x.hecho.some((j) => r[j] && String(r[j].v).trim() && !/^(NO|-|0)$/i.test(String(r[j].v).trim()));
+            if (x.tipo === "tlm") { const d = dateOf(r[x.plan]); if (d) rec.prog.push({ tipo: "tlm", label: x.label, desde: d, hasta: C.addDays(d, 7), hecho }); }
+            else { const a = dateOf(r[x.desde]), b = dateOf(r[x.hasta]); if (a && b && b >= a) rec.prog.push({ tipo: "visita", label: x.label, desde: a, hasta: b, hecho }); }
+          });
+          recs.push(rec);
+        }
+        stat.hojas.push({ name: sh.name, kind, n });
+      });
+      // Un niño puede estar en varias hojas o varias veces (reinicio): se une en un solo registro
+      const keyOf = (r) => (r.dni ? "d" + r.dni : r.hc && /\d/.test(r.hc) ? "h" + r.hc : "n" + H(r.name).replace(/[^A-Z ]/g, "") + r.dob);
+      const by = new Map();
+      recs.forEach((r) => {
+        const k = keyOf(r), o = by.get(k);
+        if (!o) { by.set(k, Object.assign({}, r, { hojas: [r.hoja], episodios: r.kind === "anemia" && r.ini ? [r.ini] : [] })); return; }
+        if (!o.hojas.includes(r.hoja)) o.hojas.push(r.hoja);
+        ["dni", "hc", "sex", "tel", "dir", "seg", "pad", "sector", "prod"].forEach((f) => { if (!o[f] && r[f]) o[f] = r[f]; });
+        const newer = (r.kind === "anemia" && o.kind !== "anemia") || (r.kind === o.kind && (r.ini || "") > (o.ini || ""));
+        if (r.kind === "anemia" && r.ini && !o.episodios.includes(r.ini)) o.episodios.push(r.ini);
+        if (newer) ["kind", "ini", "tec", "cond", "pr", "ta", "fer", "obs", "hbs", "ent", "sf", "prog"].forEach((f) => { o[f] = r[f]; });
+      });
+      const out = [];
+      Array.from(by.values()).forEach((r) => {
+        const o = findMatch(r, out.map((x) => ({ dni: x.dni, hc: x.hc, dob: x.dob, name: x.name, ref: x })));
+        if (!o || (o.dni && r.dni && o.dni !== r.dni)) { out.push(r); return; }
+        const x = o.ref;
+        r.hojas.forEach((h) => { if (!x.hojas.includes(h)) x.hojas.push(h); });
+        r.episodios.forEach((e) => { if (!x.episodios.includes(e)) x.episodios.push(e); });
+        ["dni", "hc", "sex", "tel", "dir", "seg", "pad", "sector", "prod"].forEach((f) => { if (!x[f] && r[f]) x[f] = r[f]; });
+        if ((r.kind === "anemia" && x.kind !== "anemia") || (r.kind === x.kind && (r.ini || "") > (x.ini || ""))) ["kind", "ini", "tec", "cond", "pr", "ta", "fer", "obs", "hbs", "ent", "sf", "prog"].forEach((f) => { x[f] = r[f]; });
+      });
+      return { fileName, stat, list: out, fixes, bads };
+    }
+
+    /* ---------- Unir con los pacientes de la app ---------- */
+    function findMatch(r, list) {
+      const nm = (s) => H(s).replace(/[^A-Z ]/g, "").split(" ").filter(Boolean).sort().join(" ");
+      const okDni = (p) => !(r.dni && p.dni && p.dni !== r.dni);
+      return (r.dni && list.find((p) => p.dni === r.dni)) || (r.hc && /\d/.test(r.hc) && list.find((p) => okDni(p) && String(p.hc || "").trim() === r.hc && (!p.dob || p.dob === r.dob)))
+        || list.find((p) => okDni(p) && p.dob === r.dob && nm(p.name) === nm(r.name)) || null;
+    }
+    function segOf(s) { return /ESSALUD|ESSLUD|ESALUD/.test(s) ? "EsSalud" : /CANCEL|NO SIS|^NO$|^N\.? ?S/.test(s) ? "Sin seguro" : /SIS|^SI$/.test(s) ? "SIS" : ""; }
+    function cuadroOf(r, fileName) {
+      return { fuente: fileName, importado: C.today(), hojas: r.hojas, tipo: r.kind, inicio: r.ini, episodios: r.episodios.sort(), tecnica: r.tec, sector: r.sector, condicion: r.cond, pr: r.pr, ta: r.ta,
+        ferritina: r.fer, obs: r.obs, producto: r.prod, hbs: r.hbs, entregas: r.ent.slice().sort(), sf: r.sf || 0, prog: r.prog || [] };
+    }
+    function apply(P, todos) {
+      const list = Store.list().filter((p) => !p.example), res = { nuevos: 0, actualizados: 0 };
+      P.list.filter((r) => todos || (!r.sinFn && !r.mayor)).forEach((r) => {
+        const trat = r.kind === "anemia", hb0 = r.hbs[0];
+        const hbDate = r.ini || (!trat && C.parseDate(r.dob) ? C.addMonths(r.dob, 6) : "");
+        let p = findMatch(r, list);
+        if (!p) {
+          p = Store.create({ tipo: "", paquete: trat ? "" : "prev", mode: trat ? "treatment" : "prevention", name: r.name, dni: r.dni, hc: r.hc, dob: r.dob, sex: r.sex || "",
+            phone1: r.tel, address: r.dir, seguro: segOf(r.seg), padron: r.pad, start: r.ini || r.ent.slice().sort()[0] || C.today(), altitude: P.alt || "",
+            hb: hb0 && hbDate && hbDate <= C.today() ? String(hb0.v) : "", hbDate: hb0 && hbDate && hbDate <= C.today() ? hbDate : "", modalidad: "intramural" });
+          list.push(p); res.nuevos++;
+        } else {
+          // Identificación y contacto: manda el cuadro (datos actualizados del establecimiento)
+          [["dni", r.dni], ["hc", r.hc], ["phone1", r.tel], ["address", r.dir], ["padron", r.pad]].forEach(([k, v]) => { if (v) p[k] = v; });
+          if (segOf(r.seg)) p.seguro = segOf(r.seg);
+          [["dob", r.dob], ["sex", r.sex]].forEach(([k, v]) => { if (v && !String(p[k] || "").trim()) p[k] = v; });
+          if (!String(p.altitude || "").trim() && P.alt) p.altitude = P.alt;
+          if (C.num(p.hb) == null && hb0 && hbDate && hbDate <= C.today()) { p.hb = String(hb0.v); p.hbDate = hbDate; }
+          res.actualizados++;
+        }
+        const prevEst = p.cuadro ? null : p.estadoSeg;
+        p.cuadro = cuadroOf(r, P.fileName);
+        p.estadoSeg = prevEst || condCode(r.cond || r.pr, r.kind);
+        Store.save(p);
+      });
+      return res;
+    }
+
+    /* ---------- Importar: elegir archivo, revisar y confirmar ---------- */
+    function pick() { const i = $("imp-cuadro"); if (i) { i.value = ""; i.click(); } }
+    async function onFile(f) {
+      $("modal-body").innerHTML = `<h2>Leyendo ${esc(f.name)}…</h2><p class="muted">Un Excel grande puede tardar unos segundos.</p>`; $("modal").hidden = false;
+      let P;
+      if (!/\.xlsx$/i.test(f.name || "")) { $("modal-body").innerHTML = `<h2>Elija el Excel del cuadro</h2><p>«${esc(f.name)}» no es un archivo .xlsx. Elija el cuadro del establecimiento guardado en Excel (.xlsx). Para un respaldo de la app (.json) use Restaurar respaldo.</p><div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`; $("m-no").onclick = closeModal; return; }
+      try { P = parse(await readXlsx(await f.arrayBuffer()), f.name); }
+      catch (e) { $("modal-body").innerHTML = `<h2>No se pudo leer el archivo</h2><p>${esc(e && e.message ? e.message : String(e))}</p><div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`; $("m-no").onclick = closeModal; return; }
+      const list = Store.list().filter((p) => !p.example), ya = P.list.filter((r) => findMatch(r, list)).length;
+      const men = P.list.filter((r) => !r.sinFn && !r.mayor), nMay = P.list.filter((r) => r.mayor).length, nSin = P.list.filter((r) => r.sinFn).length;
+      const nAn = men.filter((r) => r.kind === "anemia").length;
+      const fx = P.fixes.slice(0, 40).map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(x.hoja)} ${esc(x.ref)}</td><td>${esc(x.raw)}</td><td><b>${C.f1(x.v)}</b></td></tr>`).join("");
+      const bd = P.bads.slice(0, 20).map((x) => `<li>${esc(x.name)} · ${esc(x.hoja)} ${esc(x.ref)} (${esc(x.src)}): «${esc(x.raw)}»</li>`).join("");
+      $("modal-body").innerHTML = `<h2>Importar el cuadro del establecimiento</h2>
+        <p><b>${P.list.length}</b> niños en el cuadro: <b>${men.length}</b> menores de 36 meses (${nAn} con tratamiento de anemia y ${men.length - nAn} de preventivo u otras hojas), <b>${nMay}</b> de 36 meses o más y <b>${nSin}</b> sin fecha de nacimiento.</p>
+        <label class="check" for="m-todos" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="m-todos" checked style="margin-top:4px"><span>Registrar a todos, también a los ${nMay} de 36 meses o más y a los ${nSin} sin fecha de nacimiento. Estos no entran en la lista de seguimiento (la norma los sigue hasta los 35 meses), pero quedan con su ficha.</span></label>
+        <ul>
+          <li><b>${P.list.length - ya}</b> son nuevos: se crea su ficha.</li>
+          <li><b>${ya}</b> ya están en la app: se actualizan DNI, historia clínica, teléfono, dirección, seguro y padrón con los del cuadro y se agrega lo demás. Las atenciones y Hb que usted registró en la app no se tocan.</li>
+          <li>Si un niño está en varias hojas o varias veces, queda una sola ficha.</li>
+        </ul>
+        <p class="muted">Hojas leídas: ${P.stat.hojas.map((h) => esc(h.name) + " (" + h.n + ")").join(" · ") || "ninguna"}</p>
+        ${P.fixes.length ? `<details><summary><b>${P.fixes.length}</b> Hb estaban guardadas como fecha y se corrigieron</summary><div class="tw"><table class="mini"><thead><tr><th>Niño</th><th>Celda</th><th>En Excel</th><th>Hb</th></tr></thead><tbody>${fx}</tbody></table></div>${P.fixes.length > 40 ? `<p class="muted">y ${P.fixes.length - 40} más.</p>` : ""}</details>` : ""}
+        ${P.bads.length ? `<details><summary><b>${P.bads.length}</b> valores de Hb no se pudieron leer y no se importan</summary><ul class="muted">${bd}</ul></details>` : ""}
+        <label class="field" for="m-alt"><span>Altitud de residencia de estos niños (msnm)</span><input id="m-alt" inputmode="numeric" value="${esc(Store.meta().defAlt || "")}" placeholder="Ej.: 250"><small>Se usa para ajustar la Hb. Solo se coloca en las fichas que no la tienen.</small></label>
+        <div class="actions"><button class="btn primary" id="m-yes" ${P.list.length ? "" : "disabled"}>Importar ${P.list.length} niños</button><button class="btn" id="m-no">Cancelar</button></div>`;
+      $("m-no").onclick = closeModal;
+      $("m-todos").onchange = () => { $("m-yes").textContent = "Importar " + ($("m-todos").checked ? P.list.length : men.length) + " niños"; };
+      $("m-yes").onclick = () => {
+        const alt = $("m-alt").value.trim();
+        if (alt !== "" && !(C.num(alt) >= 0 && C.num(alt) <= 5500)) { toast("Revise la altitud: un número entre 0 y 5500."); return; }
+        P.alt = alt === "" ? "" : String(C.num(alt)); if (P.alt && !Store.meta().defAlt) Store.setMeta("defAlt", P.alt);
+        const R = apply(P, $("m-todos").checked); closeModal(); render(false); toast(R.nuevos + " fichas nuevas y " + R.actualizados + " completadas desde el cuadro."); };
+    }
+
+    /* ---------- Datos que usa la lista y la exportación ---------- */
+    function hbSeries(p) {
+      const s = [];
+      if (C.num(p.hb) != null) s.push({ v: C.num(p.hb), date: p.hbDate || "" });
+      const ev = (p.events || []).filter((e) => C.num(e.hb) != null && !e.hbCopia).map((e) => ({ v: C.num(e.hb), date: C.parseDate(e.hbFecha) ? e.hbFecha : e.date })).sort((a, b) => (a.date < b.date ? -1 : 1));
+      const ch = (p.cuadro && p.cuadro.hbs) || [], skip = ch.length && C.num(p.hb) != null && ch[0].v === C.num(p.hb) ? 1 : 0;
+      const cu = ch.slice(skip).map((h) => ({ v: h.v, date: "" }));
+      cu.forEach((h) => s.push(h));
+      ev.forEach((e) => { if (!s.some((x) => x.date && x.date === e.date && x.v === e.v)) s.push(e); });
+      if (C.num(p.hbUlt) != null && C.parseDate(p.hbUltFecha) && !s.some((x) => x.date === p.hbUltFecha)) s.push({ v: C.num(p.hbUlt), date: p.hbUltFecha });
+      return s;
+    }
+    function lastContact(p) {
+      const d = [p.cuadro && p.cuadro.inicio, ...((p.cuadro && p.cuadro.entregas) || []), ...(p.events || []).map((e) => e.date)].filter((x) => C.parseDate(x));
+      if (!d.length && C.parseDate(p.start)) d.push(p.start);
+      return d.sort().pop() || "";
+    }
+    const isChild = (p) => !isOtro(p) && paqOf(p) !== "gest" && !p.preg && C.parseDate(p.dob) && (C.ageAt(p.dob, C.today()) || { months: 99 }).months < 36;
+    const anemiaNow = (p, v) => {
+      const c = hbCls(p, String(v), C.today()); if (c && c.cls && (c.cls.status === "anemia" || c.cls.status === "normal")) return c.cls.status === "anemia";
+      const a = C.ageAt(p.dob, C.today()); return !!a && a.months >= 6 && v < (a.months < 24 ? 10.5 : 11);   // sin altitud: puntos de corte a nivel del mar (NTS 213)
+    };
+
+    /* Seguimiento de TODOS los niños menores de 36 meses según los esquemas de la NTS 213 (C.schedule):
+       controles de Hb y visitas o telemonitoreo de cada niño, más las alertas del cuadro. */
+    const CERRADO = ["recuperado", "abandono", "traslado", "alta"];
+    const VIS = ["Visita domiciliaria", "Telemonitoreo", "Teleconsulta", "Teleorientación"];
+    function estadoNino(p, t) {
+      const est = p.estadoSeg || "", S = hbSeries(p), trat = paqOf(p) === "" && p.mode === "treatment";
+      const ini = (p.cuadro && p.cuadro.inicio) || p.start, dIni = C.parseDate(ini) ? C.daysBetween(ini, t) : null;
+      const age = C.ageAt(p.dob, t), m = age ? age.months : 0;
+      const activo = trat && !CERRADO.includes(est) && dIni != null && dIni >= 0 && dIni <= 240;
+      const prev = !trat && paqOf(p) === "prev" && !CERRADO.includes(est);
+      return { est, S, trat, ini, dIni, m, activo, prev };
+    }
+    // Próximas acciones del esquema de la norma: vencidas (hasta 45 días) y de los próximos 7 días
+    function agenda(p, E, t) {
+      if (!E.activo && !E.prev) return [];
+      let g; try { g = C.groupOf(C.ageAt(p.dob, t), C.viewAt(p, t)); } catch (e) { return []; }
+      const sc = C.schedule(g, p, E.activo ? "treatment" : "prevention").items, evs = p.events || [], out = [];
+      const dated = E.S.filter((h) => h.date), undated = E.S.filter((h) => !h.date).length;
+      let hbDone = 0;
+      sc.forEach((i) => {
+        const end = i.to || i.date, ahead = C.daysBetween(t, i.date), late = C.daysBetween(end, t);
+        let done = false;
+        if (i.kind === "hb") {
+          done = dated.some((h) => h.date !== (p.hbDate || "") && C.daysBetween(i.date, h.date) >= -10 && C.daysBetween(end, h.date) <= 30);
+          if (!done && i.date <= t && hbDone < undated) { hbDone++; done = true; }   // tamizajes del cuadro sin fecha: cuentan en orden
+        } else if (i.kind === "visita") done = evs.some((e) => VIS.includes(e.type) && C.daysBetween(i.date, e.date) >= -10 && C.daysBetween(end, e.date) <= 10);
+        else return;
+        if (done) return;
+        if (late > 0 && late <= 45) out.push({ when: "venc", label: i.label, date: i.date, d: late, kind: i.kind });
+        else if (late <= 0 && ahead <= 7) out.push({ when: "semana", label: i.label, date: i.date, end, d: ahead, kind: i.kind });
+      });
+      return out;
+    }
+    let memo = null;
+    function seguimiento() {
+      if (memo && Date.now() - memo.at < 1500) return memo.L;
+      const t = C.today(), L = { venc: [], semana: [], sinDosaje: [], falta: [], sinHb: [], noResp: [], alta: [], limite: [], aband: [] };
+      const R = { total: 0, trat: 0, prev: 0, sinPlan: 0, recup: 0, alDia: 0 };
+      Store.list().forEach((p) => {
+        if (p.example || !isChild(p)) return;
+        const E = estadoNino(p, t), { est, S, trat, ini, dIni, m, activo } = E;
+        R.total++;
+        if (activo) R.trat++; else if (E.prev) R.prev++; else if (est === "recuperado" || est === "alta") R.recup++; else R.sinPlan++;
+        const A = agenda(p, E, t), venc = A.filter((x) => x.when === "venc");
+        if (venc.length) L.venc.push({ p, why: venc.map((x) => x.label + " (vencido hace " + x.d + (x.d === 1 ? " día)" : " días)")).join("; "), k: -Math.max(...venc.map((x) => x.d)) });
+        const sem = A.filter((x) => x.when === "semana");
+        if (sem.length) L.semana.push({ p, why: sem.map((x) => x.label + " · " + (x.d > 0 ? fmtDate(x.date) : x.d === 0 ? "hoy" : "hasta el " + fmtDate(x.end))).join("; "), k: Math.min(...sem.map((x) => x.d)) });
+        if (!S.length && m >= 6 && !activo) L.sinDosaje.push({ p, why: "Tiene " + m + " meses y no tiene dosaje de Hb registrado (corresponde desde los 6 meses)", k: m });
+        let alerta = venc.length > 0;
+        if (activo) {
+          const lc = lastContact(p), sin = lc ? C.daysBetween(lc, t) : null;
+          if (sin != null && sin > 35) { L.falta.push({ p, why: "Sin atención ni entrega hace " + sin + " días", k: -sin }); alerta = true; }
+          if (dIni >= 30 && S.length < 2) { L.sinHb.push({ p, why: "Día " + dIni + " de tratamiento sin Hb de control", k: -dIni }); alerta = true; }
+          if (S.length >= 2) { const a = S[0].v, b = S[S.length - 1].v; if (b - a < 1 && anemiaNow(p, b)) { L.noResp.push({ p, why: "Hb " + C.f1(a) + " → " + C.f1(b) + " g/dL", k: b - a }); alerta = true; } }
+          if (dIni >= 180 && S.length >= 2 && !anemiaNow(p, S[S.length - 1].v)) L.alta.push({ p, why: "6 meses de tratamiento y última Hb " + C.f1(S[S.length - 1].v) + " g/dL: evaluar alta", k: -dIni });
+        }
+        if (paqOf(p) === "prev" && S.length) { const v = S[S.length - 1].v; if (v >= 10.5 && v < 11) L.limite.push({ p, why: "Última Hb " + C.f1(v) + " g/dL", k: v }); }
+        if (trat && est === "abandono" && dIni != null && dIni <= 365) { L.aband.push({ p, why: "Inició el " + fmtDate(ini), k: dIni }); alerta = true; }
+        if (!S.length && m >= 6 && !activo) alerta = true;
+        if (!alerta) R.alDia++;
+      });
+      Object.values(L).forEach((a) => a.sort((x, y) => x.k - y.k));
+      L.resumen = R; memo = { at: Date.now(), L };
+      return L;
+    }
+    const GRUPOS = [["venc", "Niños con controles o visitas de la norma vencidos (últimos 45 días)"], ["semana", "Niños con controles o visitas de la norma para esta semana"],
+      ["sinDosaje", "Sin dosaje de Hb desde los 6 meses"], ["falta", "En tratamiento: faltaron a su control o entrega (más de 35 días)"], ["sinHb", "En tratamiento sin Hb de control"],
+      ["noResp", "No responden: subieron menos de 1 g/dL y siguen con anemia"], ["alta", "Cumplen 6 meses y la Hb ya es normal: evaluar alta"],
+      ["limite", "Preventivo con Hb al límite (10.5 a 10.9 g/dL)"], ["aband", "Abandonaron en el último año: rescatar"]];
+    function listModal() {
+      const L = seguimiento();
+      $("modal-body").innerHTML = `<h2>A quiénes atender</h2><p class="muted">Un niño puede aparecer en más de una lista. Toque el nombre para abrir su ficha.</p>${GRUPOS.map(([k, t]) => `<h3>${esc(t)} (${L[k].length})</h3>${L[k].length ? `<ul class="rowlist">${L[k].slice(0, 80).map((x) => `<li>${openBtn(x.p)} · ${esc(x.why)}${x.p.phone1 ? " · " + esc(x.p.phone1) : ""}${x.p.cuadro && x.p.cuadro.sector ? " · " + esc(x.p.cuadro.sector) : ""}</li>`).join("")}</ul>${L[k].length > 80 ? `<p class="muted">y ${L[k].length - 80} más.</p>` : ""}` : `<p class="muted">Ninguno.</p>`}`).join("")}
+        <div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`;
+      $("modal").hidden = false; $("m-no").onclick = closeModal;
+      $("modal-body").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
+    }
+    /* ---------- Entregas de hierro (SF1 a SF6) y citas ---------- */
+    const CITA_DIAS = 30, ABANDONO_DIAS = 90;
+    function sfInfo(p, t) {
+      const c = p.cuadro || {}, app = (p.events || []).filter((e) => e.entrega && e.entrega.dias > 0).map((e) => ({ date: e.date, dias: e.entrega.dias }));
+      const cu = (c.entregas || []).filter((d) => !app.some((e) => e.date === d)).map((d) => ({ date: d, dias: CITA_DIAS }));
+      const L = cu.concat(app).filter((e) => C.parseDate(e.date) && e.date <= t).sort((a, b) => (a.date < b.date ? -1 : 1));
+      // En tratamiento cuentan las entregas del esquema vigente
+      const from = p.mode === "treatment" ? ((c.inicio || p.start || "") > "" ? C.addDays(c.inicio || p.start, -10) : "") : "";
+      const V = from ? L.filter((e) => e.date >= from) : L;
+      const n = Math.max(V.length, c.sf && !app.length ? c.sf : 0);
+      if (!V.length) return { n: 0, last: "", cita: "", dias: null };
+      let end = V[0].date; V.forEach((e) => { const st = e.date > end ? e.date : end; end = C.addDays(st, e.dias); });
+      const last = V[V.length - 1].date, cita = end;
+      return { n, last, cita, dias: C.daysBetween(t, cita) };
+    }
+    function grupoDe(p, t) {
+      if (p.example || !isChild(p)) return null;
+      const E = estadoNino(p, t);
+      if (["recuperado", "alta", "traslado"].includes(E.est)) return null;
+      const trat = paqOf(p) === "" && p.mode === "treatment";
+      const prev = paqOf(p) === "prev" || p.mode === "prevention";
+      if (!trat && !prev) return null;
+      const I = sfInfo(p, t);
+      if (I.n >= 6 && I.dias != null && I.dias < -60) return null;   // terminó las 6 entregas hace tiempo
+      return { g: trat ? "an" : "pr", I, E };
+    }
+    function porSF() {
+      const t = C.today(), G = { an: {}, pr: {} };
+      Store.list().forEach((p) => {
+        const x = grupoDe(p, t); if (!x) return;
+        const { I } = x, k = I.dias != null && I.dias < -ABANDONO_DIAS && I.n < 6 ? "aband" : x.E.est === "abandono" && I.dias == null ? "aband" : I.n === 0 ? "sf0" : "sf" + Math.min(I.n, 6);
+        (G[x.g][k] = G[x.g][k] || []).push({ p, I });
+      });
+      Object.values(G).forEach((o) => Object.values(o).forEach((a) => a.sort((x, y) => (x.I.dias == null ? 1e6 : x.I.dias) - (y.I.dias == null ? 1e6 : y.I.dias))));
+      return G;
+    }
+    const SUB = [["sf1", "SF1"], ["sf2", "SF2"], ["sf3", "SF3"], ["sf4", "SF4"], ["sf5", "SF5"], ["sf6", "SF6 (completó las 6 entregas: control de Hb y alta)"], ["aband", "Abandonaron: más de 3 meses sin acudir a su cita"], ["sf0", "Sin entrega registrada en el cuadro ni en la app"]];
+    /* ---------- Plan de seguimiento del día: a quién citar, telemonitorear y visitar ---------- */
+    function planDia(d) {
+      const P = { visita: [], tlm: [], citar: [] };
+      Store.list().forEach((p) => {
+        if (p.example || !isChild(p)) return;
+        const E = estadoNino(p, d); if (["recuperado", "alta", "traslado"].includes(E.est)) return;
+        const I = sfInfo(p, d), evs = p.events || [], c = p.cuadro || {};
+        const hechoEn = (tipos, a, b) => evs.some((e) => tipos.includes(e.type) && e.date >= a && e.date <= b);
+        // Citas de entrega
+        const enSeg = (E.activo || E.prev) && I.dias != null && I.n < 6;
+        if (enSeg && I.dias >= 0 && I.dias <= 2) P.citar.push({ p, I, why: I.dias === 0 ? "Su cita de SF" + (I.n + 1) + " es hoy: confirmar asistencia" : "Recordar su cita de SF" + (I.n + 1) + " (" + fmtDate(I.cita) + ")", k: I.dias });
+        if (enSeg && I.dias < 0 && I.dias >= -7) P.citar.push({ p, I, why: "No asistió a su cita de SF" + (I.n + 1) + ": llamar y reprogramar", k: I.dias });
+        if (enSeg && I.dias < -7 && I.dias >= -30 && !hechoEn(["Visita domiciliaria"], I.cita, d)) P.visita.push({ p, I, why: "Inasistencia: " + -I.dias + " días sin acudir a su cita de SF" + (I.n + 1), k: I.dias });
+        // Esquema de la norma
+        agenda(p, E, d).filter((x) => (x.when === "venc" && x.d <= 7) || (x.when === "semana" && x.d <= 2)).forEach((x) => {
+          if (x.kind === "hb") P.citar.push({ p, I, why: x.label + (x.when === "venc" ? " vencido hace " + x.d + " días" : "") + ": citar para el dosaje", k: x.when === "venc" ? -x.d : x.d });
+          else if (/^1\.ª visita domiciliaria$/.test(x.label)) P.visita.push({ p, I, why: x.label + " (norma)" + (x.when === "venc" ? ", vencida hace " + x.d + " días" : ""), k: x.when === "venc" ? -x.d : x.d });
+          else P.tlm.push({ p, I, why: x.label + (x.when === "venc" ? ", vencido hace " + x.d + " días" : x.d > 0 ? " desde el " + fmtDate(x.date) : ""), k: x.when === "venc" ? -x.d : x.d });
+        });
+        if (E.activo && E.dIni >= 7 && E.dIni <= 15 && !hechoEn(VIS.slice(1), p.start, d)) P.tlm.push({ p, I, why: "Telemonitoreo de los días 7 a 15 (día " + E.dIni + ")", k: E.dIni - 15 });
+        // Programado en el cuadro
+        (c.prog || []).forEach((x) => {
+          if (x.hecho || C.daysBetween(d, x.desde) > 2 || C.daysBetween(x.hasta, d) > 7) return;
+          const tipos = x.tipo === "tlm" ? VIS.slice(1) : ["Visita domiciliaria"];
+          if (hechoEn(tipos, C.addDays(x.desde, -10), d)) return;
+          (x.tipo === "tlm" ? P.tlm : P.visita).push({ p, I, why: x.label + (x.hasta < d ? ", venció el " + fmtDate(x.hasta) : " hasta el " + fmtDate(x.hasta)), k: C.daysBetween(d, x.hasta) });
+        });
+        if (!E.activo && !hbSeries(p).length && E.m >= 6 && E.m <= 8) P.citar.push({ p, I, why: "Cumplió " + E.m + " meses sin dosaje de Hb: citar para el tamizaje", k: 0 });
+      });
+      // Un renglón por niño en cada lista
+      Object.keys(P).forEach((k) => {
+        const by = new Map(); P[k].forEach((x) => { const o = by.get(x.p.id); if (o) { if (!o.why.includes(x.why)) o.why += "; " + x.why; o.k = Math.min(o.k, x.k); } else by.set(x.p.id, Object.assign({}, x)); });
+        P[k] = Array.from(by.values()).sort((a, b) => a.k - b.k);
+      });
+      // Visitas agrupadas por sector para armar la ruta
+      P.visita.sort((a, b) => String((a.p.cuadro || {}).sector || "zzz").localeCompare(String((b.p.cuadro || {}).sector || "zzz"), "es", { numeric: true }) || a.k - b.k);
+      return P;
+    }
+    /* ---------- Vista clara: tarjetas de paciente, pestañas y «hecho» ---------- */
+    const ICO = {
+      tel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5 9 3l1.6 4.4-2 1.4a12 12 0 0 0 6.6 6.6l1.4-2 4.4 1.6-.5 2.4A2.5 2.5 0 0 1 18 19.5 15.5 15.5 0 0 1 4.5 6a2.5 2.5 0 0 1 2.1-2.5z"/></svg>',
+      wa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-3.6A8 8 0 1 1 8 19z"/><path d="M9 9.5c.3 2 2.3 4.1 4.5 4.6l1.2-1.1 1.6.8-.4 1.4c-3.6.3-7.5-3.6-7.2-7.2l1.4-.4.8 1.6z"/></svg>',
+      ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+      back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+      next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'
+    };
+    const telOf = (s) => { const m = String(s || "").replace(/[^\d/ ,;-]/g, "").match(/9\d{8}|\d{7,9}/); return m ? m[0] : ""; };
+    function estadoCita(I) {
+      if (I.dias == null) return { cls: "none", txt: "Sin entregas registradas: no hay cita calculada" };
+      if (I.dias < 0) return { cls: "late", txt: "No asistió · " + -I.dias + (I.dias === -1 ? " día" : " días") + " desde su cita del " + fmtDate(I.cita) };
+      if (I.dias === 0) return { cls: "today", txt: "Cita hoy" };
+      return { cls: I.dias <= 3 ? "soon" : "ok", txt: "Cita en " + I.dias + (I.dias === 1 ? " día" : " días") + " · " + fmtDate(I.cita) };
+    }
+    // Lo marcado como hecho en el plan se guarda solo para ese día
+    const hechoGet = (d) => { const h = Store.meta().planHecho; return h && h.d === d ? h : { d, ids: {} }; };
+    function hechoSet(d, lista, id, on) {
+      const h = hechoGet(d), ids = Object.assign({}, h.ids), L = new Set(ids[lista] || []);
+      on ? L.add(id) : L.delete(id); ids[lista] = Array.from(L); Store.setMeta("planHecho", { d, ids });
+    }
+    function tarjeta(x, opt) {
+      const p = x.p, I = x.I, a = C.ageAt(p.dob, C.today()), c = p.cuadro || {}, E = estadoCita(I), tel = telOf(p.phone1);
+      const meta = [a ? C.ageLabel(a) : "", p.dni ? "DNI " + p.dni : "sin DNI", p.hc ? "HC " + p.hc : "", c.sector ? "Sector " + c.sector : ""].filter(Boolean).map(esc).join(" · ");
+      const msg = "Buen día, le saluda el CS La Huayrona sobre el control de anemia de " + (HBFua.splitName(p.name).nombres || p.name) + ".";
+      return `<article class="hz-pc hz-${E.cls}${opt && opt.done ? " hz-done" : ""}">
+        <div class="hz-pc-top"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button>${I.n ? `<span class="hz-chip">SF${Math.min(I.n, 6)}</span>` : ""}</div>
+        ${opt && opt.why ? `<p class="hz-why">${esc(opt.why)}</p>` : ""}
+        <p class="hz-st"><span class="hz-dot"></span>${esc(E.txt)}${I.last ? `<span class="hz-sub"> · última entrega ${esc(fmtDate(I.last))}</span>` : ""}</p>
+        <p class="hz-meta">${meta}</p>
+        ${p.address ? `<p class="hz-meta">${esc(p.address)}</p>` : ""}
+        <div class="hz-acts">
+          ${tel ? `<a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar ${esc(tel)}</span></a><a class="hz-btn" href="https://wa.me/51${tel.length === 9 ? tel : ""}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ICO.wa}<span>WhatsApp</span></a>` : `<span class="hz-sub">Sin teléfono en la ficha</span>`}
+          ${opt && opt.lista ? `<button class="hz-btn hz-ok" data-hecho="${esc(opt.lista)}" data-id="${esc(p.id)}" aria-pressed="${opt.done ? "true" : "false"}">${ICO.ok}<span>${opt.done ? "Hecho" : "Marcar hecho"}</span></button>` : ""}
+        </div></article>`;
+    }
+    const buscaOk = (p, q, dir) => {
+      const t = H(q).split(" ").filter(Boolean); if (!t.length) return true;
+      const adr = H(p.address || "") + " " + H((p.cuadro || {}).sector || "");
+      const hay = dir ? adr : H(p.name) + " " + (p.dni || "") + " " + (p.hc || "") + " " + (p.phone1 || "") + " " + adr;
+      return t.every((x) => hay.includes(x));
+    };
+    function abrirHoja(html, onReady) {
+      $("modal-body").innerHTML = html; $("modal").hidden = false;
+      const body = $("modal-body"); body.scrollTop = 0; let el = body.parentElement; while (el && el !== document.body) { el.scrollTop = 0; el = el.parentElement; }
+      body.querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
+      if (onReady) onReady(body);
+    }
+
+    /* ---- Plan del día ---- */
+    let planD = "", planTab = "citar", planQ = "", planDir = false;
+    const PLAN_TABS = [["citar", "Llamar o citar"], ["tlm", "Telemonitoreo"], ["visita", "Visitas"]];
+    let planMemo = null;
+    function planCache(d) { if (planMemo && planMemo.d === d && Date.now() - planMemo.at < 1500) return planMemo.P; const P = planDia(d); planMemo = { d, at: Date.now(), P }; return P; }
+    function planModal(tab) {
+      if (tab) planTab = tab;
+      const d = planD || C.today(), P = planCache(d), Hc = hechoGet(d), t = C.today();
+      const pend = (k) => P[k].filter((x) => !(Hc.ids[k] || []).includes(x.p.id)).length;
+      const dl = d === t ? "Hoy" : d === C.addDays(t, 1) ? "Mañana" : d === C.addDays(t, -1) ? "Ayer" : "";
+      abrirHoja(`<div class="hz-head">
+          <h2>Plan del día</h2>
+          <div class="hz-day"><button class="hz-ib" id="pd-prev" aria-label="Día anterior">${ICO.back}</button><label class="hz-dl" for="pd-d"><b>${dl || "Día"}</b> <input type="date" id="pd-d" value="${d}"></label><button class="hz-ib" id="pd-next" aria-label="Día siguiente">${ICO.next}</button></div>
+          <div class="hz-tabs" role="tablist">${PLAN_TABS.map(([k, n]) => `<button role="tab" class="hz-tab" data-tab="${k}" aria-selected="${planTab === k}">${n}<b>${pend(k)}</b></button>`).join("")}</div>
+          <div class="hz-row"><input class="hz-q" id="pd-q" type="search" placeholder="${planDir ? "Calle, urbanización, AA. HH. o sector" : "Nombre, DNI, HC, teléfono o dirección"}" value="${esc(planQ)}"><label class="check"><input type="checkbox" id="pd-dir" ${planDir ? "checked" : ""}> Solo por dirección</label></div>
+        </div><div id="pd-list"></div><div class="actions" style="margin-top:12px"><button class="btn" id="m-no">Cerrar</button></div>`, (body) => {
+        $("m-no").onclick = () => { planD = ""; planQ = ""; closeModal(); };
+        $("pd-prev").onclick = () => { planD = C.addDays(d, -1); planModal(); };
+        $("pd-next").onclick = () => { planD = C.addDays(d, 1); planModal(); };
+        $("pd-d").onchange = (e) => { if (C.parseDate(e.target.value)) { planD = e.target.value; planModal(); } };
+        body.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { planTab = b.dataset.tab; planModal(); }));
+        $("pd-q").oninput = (e) => { planQ = e.target.value; lista(); };
+        $("pd-dir").onchange = (e) => { planDir = e.target.checked; $("pd-q").placeholder = planDir ? "Calle, urbanización, AA. HH. o sector" : "Nombre, DNI, HC, teléfono o dirección"; lista(); $("pd-q").focus(); };
+        $("pd-list").addEventListener("click", (e) => {
+          const b = e.target.closest("[data-hecho]"); if (!b) return;
+          hechoSet(d, b.dataset.hecho, b.dataset.id, b.getAttribute("aria-pressed") !== "true"); planModal();
+        });
+        lista();
+      });
+      function lista() {
+        const done = Hc.ids[planTab] || [], L = P[planTab].filter((x) => buscaOk(x.p, planQ, planDir));
+        const A = L.filter((x) => !done.includes(x.p.id)), B = L.filter((x) => done.includes(x.p.id)), tot = P[planTab].length, hechos = P[planTab].length - pend(planTab);
+        const ayuda = { citar: "Citas de hoy a 2 días, niños que faltaron hace hasta 7 días y controles de Hb que tocan.", tlm: "Seguimientos de la norma con la ventana abierta, el de los días 7 a 15 del tratamiento y los programados en el cuadro.", visita: "1.ª visita de la norma, niños que faltaron de 8 a 30 días y visitas programadas en el cuadro. Ordenadas por sector para armar la ruta." }[planTab];
+        let html = `<div class="hz-prog"><div class="hz-bar"><i style="width:${tot ? Math.round(100 * hechos / tot) : 0}%"></i></div><span>${hechos} de ${tot} hechos</span></div><p class="hz-help">${ayuda}</p>`;
+        if (!A.length && !B.length) html += `<p class="hz-empty">${planQ ? "Nadie coincide con la búsqueda." : "Nada pendiente para este día."}</p>`;
+        let sec = null; const conSector = planTab === "visita" && A.some((x) => (x.p.cuadro || {}).sector);
+        A.forEach((x) => {
+          if (conSector) { const sc = (x.p.cuadro || {}).sector || "Sin sector"; if (sc !== sec) { sec = sc; html += `<h3 class="hz-sec">${esc(/^\d/.test(sc) ? "Sector " + sc : sc)}</h3>`; } }
+          html += tarjeta(x, { why: x.why, lista: planTab });
+        });
+        if (B.length) html += `<h3 class="hz-sec">Hechos (${B.length})</h3>` + B.map((x) => tarjeta(x, { why: x.why, lista: planTab, done: true })).join("");
+        $("pd-list").innerHTML = html;
+        $("pd-list").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => { planD = ""; closeModal(); }));
+      }
+    }
+
+    /* ---- Pacientes por SF ---- */
+    let sfTab = "an", sfChip = "", sfFaltan = false, sfQ = "", sfDir = false;
+    const SUBS = [["sf1", "SF1"], ["sf2", "SF2"], ["sf3", "SF3"], ["sf4", "SF4"], ["sf5", "SF5"], ["sf6", "SF6"], ["aband", "Abandono +3 meses"], ["sf0", "Sin entrega"]];
+    function sfModal(tab) {
+      if (tab) { sfTab = tab; sfChip = ""; }
+      const G = porSF(), cnt = (g) => ["sf1", "sf2", "sf3", "sf4", "sf5", "sf6"].reduce((s, k) => s + ((G[g][k] || []).length), 0);
+      if (!sfChip || !(G[sfTab][sfChip] || []).length) sfChip = (SUBS.find(([k]) => (G[sfTab][k] || []).length) || ["sf1"])[0];
+      abrirHoja(`<div class="hz-head">
+          <h2>Pacientes por entrega de hierro</h2>
+          <div class="hz-tabs" role="tablist">${[["an", "Con anemia"], ["pr", "Preventivo"]].map(([k, n]) => `<button role="tab" class="hz-tab" data-g="${k}" aria-selected="${sfTab === k}">${n}<b>${cnt(k)}</b></button>`).join("")}</div>
+          <div class="hz-chips">${SUBS.map(([k, n]) => { const L = G[sfTab][k] || []; if (!L.length) return ""; const f = L.filter((x) => x.I.dias != null && x.I.dias < 0).length;
+            return `<button class="hz-fchip${k === "aband" ? " hz-fchip-bad" : ""}" data-sf="${k}" aria-pressed="${sfChip === k}">${n} <b>${L.length}</b>${f && k !== "aband" && k !== "sf0" ? `<small>${f} faltaron</small>` : ""}</button>`; }).join("")}</div>
+          <div class="hz-row"><input class="hz-q" id="sf-q" type="search" placeholder="${sfDir ? "Calle, urbanización, AA. HH. o sector" : "Nombre, DNI, HC, teléfono o dirección"}" value="${esc(sfQ)}"><label class="check"><input type="checkbox" id="sf-d" ${sfDir ? "checked" : ""}> Solo por dirección</label><label class="check"><input type="checkbox" id="sf-f" ${sfFaltan ? "checked" : ""}> Solo los que faltaron</label></div>
+        </div><div id="sf-list"></div><div class="actions" style="margin-top:12px"><button class="btn" id="m-no">Cerrar</button></div>`, (body) => {
+        $("m-no").onclick = () => { sfQ = ""; closeModal(); };
+        body.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { sfTab = b.dataset.g; sfChip = ""; sfModal(); }));
+        body.querySelectorAll("[data-sf]").forEach((b) => b.addEventListener("click", () => { sfChip = b.dataset.sf; sfModal(); }));
+        $("sf-q").oninput = (e) => { sfQ = e.target.value; lista(); };
+        $("sf-f").onchange = (e) => { sfFaltan = e.target.checked; lista(); };
+        $("sf-d").onchange = (e) => { sfDir = e.target.checked; $("sf-q").placeholder = sfDir ? "Calle, urbanización, AA. HH. o sector" : "Nombre, DNI, HC, teléfono o dirección"; lista(); $("sf-q").focus(); };
+        lista();
+      });
+      function lista() {
+        const base = sfQ.trim() ? SUBS.reduce((acc, [k]) => acc.concat(G[sfTab][k] || []), []) : (G[sfTab][sfChip] || []);
+        const L = base.filter((x) => buscaOk(x.p, sfQ, sfDir) && (!sfFaltan || (x.I.dias != null && x.I.dias < 0)));
+        const ay = sfChip === "aband" ? "Más de 3 meses sin acudir a su cita. Llamar o visitar para retomar el tratamiento." : sfChip === "sf0" ? "No hay entregas en el cuadro ni en la app: registre la entrega para calcular su cita." : sfChip === "sf6" ? "Completaron las 6 entregas: toca el control de Hb y evaluar el alta." : "Primero los que faltaron a su cita; luego por los días que faltan.";
+        $("sf-list").innerHTML = (sfQ.trim() ? `<p class="hz-help"><b>${L.length}</b> ${L.length === 1 ? "niño coincide" : "niños coinciden"} en todo el grupo (todas las SF).</p>` : "") + `<p class="hz-help">${ay} La cita es cuando se acaba el hierro de la última entrega.</p>` + (L.length ? L.map((x) => tarjeta(x)).join("") : `<p class="hz-empty">Nadie en esta lista${sfQ || sfFaltan ? " con ese filtro" : ""}.</p>`);
+        $("sf-list").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
+      }
+    }
+
+    /* ---- Tarjeta de Inicio ---- */
+    function homeCard() {
+      if (!C.prof().cuadro || !Store.list().some((p) => p.cuadro || (!p.example && isChild(p)))) return "";
+      const t = C.today(), P = planCache(t), Hc = hechoGet(t), G = porSF(), L = seguimiento(), R = L.resumen;
+      const pend = (k) => P[k].filter((x) => !(Hc.ids[k] || []).includes(x.p.id)).length;
+      const cnt = (g, ks) => ks.reduce((s, k) => s + ((G[g][k] || []).length), 0), SFK = ["sf1", "sf2", "sf3", "sf4", "sf5", "sf6"];
+      const falt = (g) => SFK.reduce((s, k) => s + (G[g][k] || []).filter((x) => x.I.dias != null && x.I.dias < 0).length, 0);
+      const alertas = GRUPOS.reduce((s, [k]) => s + L[k].length, 0);
+      return `<section class="card hz-home">
+        <h2>Hoy, ${esc(fmtDate(t))}</h2>
+        <div class="hz-big">
+          <button class="hz-bt" data-act="cuadro-plan" data-tab="citar"><span class="hz-n">${pend("citar")}</span><span>Llamar o citar</span></button>
+          <button class="hz-bt" data-act="cuadro-plan" data-tab="tlm"><span class="hz-n">${pend("tlm")}</span><span>Telemonitoreo</span></button>
+          <button class="hz-bt" data-act="cuadro-plan" data-tab="visita"><span class="hz-n">${pend("visita")}</span><span>Visitas a domicilio</span></button>
+        </div>
+        <h2>Pacientes</h2>
+        <div class="hz-big">
+          <button class="hz-bt" data-act="cuadro-sf" data-tab="an"><span class="hz-n">${cnt("an", SFK)}</span><span>Con anemia</span>${falt("an") ? `<small class="hz-bad">${falt("an")} faltaron a su cita</small>` : ""}</button>
+          <button class="hz-bt" data-act="cuadro-sf" data-tab="pr"><span class="hz-n">${cnt("pr", SFK)}</span><span>Preventivo</span>${falt("pr") ? `<small class="hz-bad">${falt("pr")} faltaron a su cita</small>` : ""}</button>
+          <button class="hz-bt hz-bt-bad" data-act="cuadro-sf" data-tab="an" data-chip="aband"><span class="hz-n">${cnt("an", ["aband"]) + cnt("pr", ["aband"])}</span><span>Abandonaron +3 meses</span></button>
+        </div>
+        <p class="muted">${R.total} niños menores de 36 meses en seguimiento · ${R.alDia} al día con la norma.</p>
+        <div class="actions"><button class="btn" data-act="cuadro-seg">Alertas de la norma (${alertas})</button><button class="btn" data-act="cuadro-exp">Exportar el cuadro</button></div>
+      </section>`;
+    }
+    function sfAband() { const G = porSF(); sfTab = (G.an.aband || []).length ? "an" : "pr"; sfChip = "aband"; sfModal(); }
+
+    // Franja superior sin metas: niños al día
+    function hdr() { const L = seguimiento(), R = L.resumen; return { txt: `<b>${R.total}</b> niños en seguimiento`, pace: R.alDia + " al día · " + L.venc.length + " con acciones vencidas · " + L.semana.length + " para esta semana", frac: R.total ? R.alDia / R.total : 0 }; }
+
+    /* ---------- Ficha: datos del cuadro y estado de seguimiento ---------- */
+    function fichaCard(p) {
+      if (!C.prof().cuadro || (!isChild(p) && !p.cuadro)) return "";
+      const c = p.cuadro, S = hbSeries(p);
+      const opts = ESTADOS.map(([v, t]) => `<option value="${v}" ${p.estadoSeg === v ? "selected" : ""}>${esc(t)}</option>`).join("");
+      return `<section class="card"><h2>Cuadro del establecimiento</h2>
+        ${p.sex ? "" : `<div class="note warn">Falta el sexo de este niño en el cuadro: complételo en Datos del paciente.</div>`}
+        <div class="grid"><label class="field" for="f-estadoSeg"><span>Estado del seguimiento</span><select id="f-estadoSeg" data-k="estadoSeg"><option value="">Sin dato</option>${opts}</select><small>Pasa a CONDICION al exportar el cuadro.</small></label></div>
+        ${S.length ? `<p>Hb registradas: ${S.map((h) => C.f1(h.v) + (h.date ? " (" + fmtDate(h.date) + ")" : "")).join(" → ")} g/dL</p>` : ""}
+        ${c ? `<p class="muted">${[c.inicio ? "Inicio: " + fmtDate(c.inicio) : "", c.episodios && c.episodios.length > 1 ? c.episodios.length + " episodios de anemia" : "", c.entregas && c.entregas.length ? c.entregas.length + " entregas (última " + fmtDate(c.entregas[c.entregas.length - 1]) + ")" : "",
+          c.tecnica ? "Técnica: " + c.tecnica : "", c.sector ? "Sector: " + c.sector : "", c.producto ? "Producto: " + c.producto : "", c.condicion ? "En el cuadro: " + c.condicion : "", c.ferritina ? "Ferritina: " + c.ferritina : "", c.obs ? "Obs.: " + c.obs : ""].filter(Boolean).map(esc).join(" · ")}</p>
+          <p class="muted">Importado el ${fmtDate(c.importado)} de ${esc(c.fuente || "el cuadro")} (${esc((c.hojas || []).join(", "))}).</p>` : `<p class="muted">Este niño no vino del cuadro: se exporta con los datos de la app.</p>`}
+      </section>`;
+    }
+
+    /* ---------- Exportar el cuadro (.xlsx) ---------- */
+    const X = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+    const serial = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ""); return m ? Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 864e5) : null; };
+    const colL = (i) => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+    // cols: [título, tipo] con tipo t (texto), d (fecha), h (Hb con un decimal), n (número)
+    function sheet(cols, rows, valid) {
+      let s = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>`
+        + cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c[1] === "t" ? (c[2] || 14) : 11}" customWidth="1"/>`).join("") + `</cols><sheetData><row r="1">`
+        + cols.map((c, i) => `<c r="${colL(i)}1" s="1" t="inlineStr"><is><t>${X(c[0])}</t></is></c>`).join("") + `</row>`;
+      rows.forEach((r, k) => {
+        const rn = k + 2; s += `<row r="${rn}">`;
+        cols.forEach((c, i) => {
+          const v = r[i], ref = colL(i) + rn; if (v === "" || v == null) return;
+          if (c[1] === "d") { const n = serial(v); s += n == null ? "" : `<c r="${ref}" s="2"><v>${n}</v></c>`; }
+          else if (c[1] === "h" || c[1] === "n") { const n = C.num(v); s += n == null ? "" : `<c r="${ref}" s="${c[1] === "h" ? 3 : 0}"><v>${n}</v></c>`; }
+          else s += `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`;
+        });
+        s += `</row>`;
+      });
+      s += `</sheetData><autoFilter ref="A1:${colL(cols.length - 1)}${Math.max(2, rows.length + 1)}"/>`;
+      if (valid && valid.length) s += `<dataValidations count="${valid.length}">` + valid.map(([ci, list]) => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${colL(ci)}2:${colL(ci)}${rows.length + 500}"><formula1>"${list.join(",")}"</formula1></dataValidation>`).join("") + `</dataValidations>`;
+      return s + `</worksheet>`;
+    }
+    function nameParts(p) { const n = HBFua.splitName(p.name); return [n.apP, n.apM, n.nombres]; }
+    function exportRows() {
+      const kids = Store.list().filter((p) => !p.example && (isChild(p) || (p.cuadro && !isOtro(p) && paqOf(p) !== "gest" && !p.preg))).sort((a, b) => ((a.cuadro && a.cuadro.inicio) || a.start || "") < ((b.cuadro && b.cuadro.inicio) || b.start || "") ? -1 : 1);
+      const an = [], pr = [];
+      kids.forEach((p) => {
+        const c = p.cuadro || {}, S = hbSeries(p), first = S[0], last = S.length > 1 ? S[S.length - 1] : null, est = p.estadoSeg || (paqOf(p) === "prev" ? "preventivo" : "en_tto");
+        const ents = ((c.entregas || []).concat((p.events || []).filter((e) => e.entrega).map((e) => e.date))).filter((x, i, a) => x && a.indexOf(x) === i).sort();
+        const cls = first ? hbCls(p, String(first.v), first.date || C.today()) : null, [ap, am, no] = nameParts(p);
+        const lastDate = last ? last.date || "" : "";
+        if (paqOf(p) === "prev") {
+          pr.push([p.dni, ap, am, no, p.dob, p.sex, p.hc, first ? first.v : "", first ? first.date : "", c.producto || "", c.inicio || p.start, ents.length || "", ents.length ? ents[ents.length - 1] : "", last ? last.v : "", lastDate, estTxt(est).toUpperCase(), p.seguro, p.padron, p.phone1, p.address, c.sector || "", p.notes || ""]);
+        } else {
+          const ini = c.inicio || p.start, d = C.parseDate(ini) ? ini.split("-") : ["", "", ""];
+          const prv = est === "abandono" ? "ABANDONO" : est === "recuperado" ? "SI" : last && C.parseDate(ini) && C.daysBetween(ini, C.today()) > 180 && anemiaNow(p, last.v) ? "NO" : "";
+          const tz = S.slice(1, 6).map((h) => h.v); while (tz.length < 5) tz.push("");
+          an.push([d[0], d[1] ? MESES[+d[1] - 1] : "", d[2] ? +d[2] : "", c.tecnica || "", p.dni, ap, am, no, p.dob, p.hc, p.sex, p.seguro, p.padron, first ? first.v : "", first ? first.date : "",
+            cls && cls.cls ? cls.cls.label : "", ...tz, last ? last.v : "", lastDate, ents.length || "", ents.length ? ents[ents.length - 1] : "", estTxt(est).toUpperCase(), prv, p.phone1, p.address, c.sector || "", [c.obs, p.notes].filter(Boolean).join(" · ")]);
+        }
+      });
+      return { an, pr };
+    }
+    function exportar() {
+      const R = exportRows();
+      if (!R.an.length && !R.pr.length) { toast("No hay niños menores de 36 meses para exportar."); return; }
+      const EST = ESTADOS.map((x) => x[1].toUpperCase().slice(0, 30));
+      const AN = [["AÑO", "t", 7], ["MES", "t", 11], ["DIA", "n"], ["TECNICA", "t"], ["DNI", "t", 11], ["PATERNO", "t"], ["MATERNO", "t"], ["NOMBRES", "t", 22], ["FN", "d"], ["HC", "t", 9], ["SEXO", "t", 6], ["SEGURO", "t", 10], ["PADRON", "t", 10],
+        ["HB INICIAL", "h"], ["FECHA HB INICIAL", "d"], ["CLASIFICACION", "t", 16], ["TAMIZAJE 1", "h"], ["TAMIZAJE 2", "h"], ["TAMIZAJE 3", "h"], ["TAMIZAJE 4", "h"], ["TAMIZAJE 5", "h"], ["ULTIMA HB", "h"], ["FECHA ULTIMA HB", "d"],
+        ["ENTREGAS", "n"], ["ULTIMA ENTREGA", "d"], ["CONDICION", "t", 22], ["PR (ABANDONO / SI / NO)", "t", 12], ["TELEFONO", "t", 12], ["DIRECCION", "t", 30], ["SECTOR", "t", 10], ["OBSERVACIONES", "t", 30]];
+      const PR = [["DNI", "t", 11], ["PATERNO", "t"], ["MATERNO", "t"], ["NOMBRES", "t", 22], ["FN", "d"], ["SEXO", "t", 6], ["HC", "t", 9], ["HB 6M", "h"], ["FECHA HB", "d"], ["SULFATO O MICRONUTRIENTE", "t", 12], ["INICIO", "d"], ["ENTREGAS", "n"], ["ULTIMA ENTREGA", "d"],
+        ["ULTIMA HB", "h"], ["FECHA ULTIMA HB", "d"], ["CONDICION", "t", 22], ["SEGURO", "t", 10], ["PADRON", "t", 10], ["CELULAR", "t", 12], ["DIRECCION", "t", 30], ["SECTOR", "t", 10], ["OBSERVACIONES", "t", 30]];
+      const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
+      const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+      const wb = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="ANEMIA" sheetId="1" r:id="rId1"/><sheet name="PREVENTIVO" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">ANEMIA!$A$1:$${colL(AN.length - 1)}$${R.an.length + 1}</definedName><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">PREVENTIVO!$A$1:$${colL(PR.length - 1)}$${R.pr.length + 1}</definedName></definedNames></workbook>`;
+      const wbr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+      const sty = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="0.0"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`;
+      const bytes = HBRegXlsx.zip([["[Content_Types].xml", ct], ["_rels/.rels", rels], ["xl/workbook.xml", wb], ["xl/_rels/workbook.xml.rels", wbr], ["xl/styles.xml", sty],
+        ["xl/worksheets/sheet1.xml", sheet(AN, R.an, [[25, EST], [26, ["ABANDONO", "SI", "NO"]]])], ["xl/worksheets/sheet2.xml", sheet(PR, R.pr, [[15, EST]])]]);
+      const name = "Cuadro_anemia_suplementacion_" + C.today() + ".xlsx";
+      entregar(name, bytes, XLSX_MIME, "Cuadro de anemia y suplementación", R.an.length + " niños en ANEMIA y " + R.pr.length + " en PREVENTIVO");
+    }
+    /* ---------- Entregar un archivo: Guardar en Drive (compartir) o descargar ---------- */
+    const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    function bajar(name, bytes, mime) {
+      const B = window.AndroidBridge;
+      if (B && B.saveFileB64 && !B.isWeb) { B.saveFileB64(name, HBRegXlsx.b64(bytes)); return; }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: mime })); a.download = name;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    }
+    async function compartir(name, bytes, mime, titulo) {
+      const B = window.AndroidBridge;
+      if (B && B.shareFiles && !B.isWeb) { B.shareFiles(JSON.stringify([{ name, b64: HBRegXlsx.b64(bytes) }]), "", titulo, titulo + " · " + fmtDate(C.today()) + ". Contiene datos personales de salud: no lo reenvíe."); return true; }
+      try {
+        const file = new File([bytes], name, { type: mime });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: titulo }); return true; }
+      } catch (e) { if (e && e.name === "AbortError") return true; }
+      return false;
+    }
+    function entregar(name, bytes, mime, titulo, resumen) {
+      $("modal-body").innerHTML = `<h2>${esc(titulo)} listo</h2><p>${esc(resumen)}.</p>
+        <p class="muted">«Guardar en Drive» abre el menú de compartir del teléfono: elija <b>Drive</b> y la carpeta donde guarda el cuadro. Si guarda con el mismo nombre en la misma carpeta, Drive conserva las versiones anteriores.</p>
+        <div class="actions"><button class="btn primary" id="m-drive">Guardar en Drive o compartir</button><button class="btn" id="m-down">Descargar al teléfono</button><button class="btn" id="m-no">Cerrar</button></div>`;
+      $("modal").hidden = false; $("m-no").onclick = closeModal;
+      $("m-down").onclick = () => { bajar(name, bytes, mime); closeModal(); toast("Archivo descargado: " + name); };
+      $("m-drive").onclick = async () => { const ok = await compartir(name, bytes, mime, titulo); if (!ok) { bajar(name, bytes, mime); toast("Este navegador no permite compartir: se descargó el archivo. Súbalo a Drive desde Descargas."); } closeModal(); };
+    }
+
+    /* ---------- Pasar pacientes a otra app (HB) sin reemplazar lo que ya tiene ---------- */
+    function exportarPacientes() {
+      const ps = Store.exportAll().patients.filter((p) => !p.example);
+      if (!ps.length) { toast("No hay pacientes para pasar."); return; }
+      const j = { tipo: "traspaso", app: C.prof().id, appName: C.prof().name, fecha: C.today(), patients: ps };
+      const bytes = new TextEncoder().encode(JSON.stringify(j));
+      entregar("pacientes_" + C.prof().id + "_" + C.today() + ".json", bytes, "application/json", "Pacientes de " + C.prof().name, ps.length + " pacientes con sus atenciones. En la otra app use Más › Agregar pacientes de otra app");
+    }
+    const nmKey = (s) => H(s).replace(/[^A-Z ]/g, "").split(" ").filter(Boolean).sort().join(" ");
+    function matchPac(r, list, ids) {
+      return (r.id && ids.get(r.id)) || (r.dni && /^\d{8}$/.test(r.dni) && list.find((p) => p.dni === r.dni))
+        || (r.hc && /\d/.test(r.hc) && r.dob && list.find((p) => String(p.hc || "").trim() === String(r.hc).trim() && p.dob === r.dob))
+        || (r.dob && list.find((p) => p.dob === r.dob && nmKey(p.name) === nmKey(r.name))) || null;
+    }
+    const evKey = (e) => [e.date, e.type, e.hb || "", (e.entrega && e.entrega.dias) || ""].join("|");
+    function planUnir(raws) {
+      const list = Store.list().filter((p) => !p.example), ids = new Map(list.map((p) => [p.id, p])), plan = [];
+      raws.forEach((r) => {
+        if (!r || typeof r !== "object" || r.example || !(r.name || r.dni)) return;
+        const p = matchPac(r, list, ids);
+        if (!p) { plan.push({ r, nuevo: true, ev: (r.events || []).length }); return; }
+        const have = new Set((p.events || []).map((e) => e.id)), keys = new Set((p.events || []).map(evKey));
+        const add = (r.events || []).filter((e) => e && !have.has(e.id) && !keys.has(evKey(e)));
+        plan.push({ r, p, add });
+      });
+      return plan;
+    }
+    function unir(plan) {
+      let nuevos = 0, act = 0, evs = 0;
+      const FILL = ["dni", "hc", "dob", "sex", "phone1", "phone2", "address", "seguro", "padron", "altitude", "notes", "reference"];
+      plan.forEach((x) => {
+        if (x.nuevo) {
+          const raw = JSON.parse(JSON.stringify(x.r));
+          if (Store.list().some((p) => p.id === raw.id)) raw.id = "";
+          raw.updated = Date.now(); nuevos += Store.importAll({ patients: [raw] }); evs += x.ev; return;
+        }
+        let ch = false; const p = x.p;
+        FILL.forEach((k) => { if (x.r[k] && !String(p[k] == null ? "" : p[k]).trim()) { p[k] = x.r[k]; ch = true; } });
+        if (!p.cuadro && x.r.cuadro) { p.cuadro = x.r.cuadro; ch = true; }
+        if (!p.estadoSeg && x.r.estadoSeg) { p.estadoSeg = x.r.estadoSeg; ch = true; }
+        if (x.add.length) { p.events = (p.events || []).concat(JSON.parse(JSON.stringify(x.add))).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)); evs += x.add.length; ch = true; }
+        if (ch) { Store.save(p); act++; }
+      });
+      return { nuevos, act, evs };
+    }
+    function pickUnir() { const i = $("imp-add"); if (i) { i.value = ""; i.click(); } }
+    function onUnirFile(f) {
+      const rd = new FileReader();
+      rd.onload = () => {
+        let raws = null;
+        try { const j = JSON.parse(String(rd.result)); raws = Array.isArray(j.patients) ? j.patients : j.patient ? [Object.assign({}, j.patient, { events: j.followups || j.events || [] })] : null; } catch (e) { raws = null; }
+        if (!raws) { toast("El archivo no es un respaldo ni un traspaso de pacientes de estas apps."); return; }
+        const plan = planUnir(raws), nuevos = plan.filter((x) => x.nuevo), coinc = plan.filter((x) => !x.nuevo), conAdd = coinc.filter((x) => x.add.length);
+        $("modal-body").innerHTML = `<h2>Agregar pacientes de otra app</h2>
+          <p>El archivo trae <b>${plan.length}</b> pacientes.</p>
+          <ul>
+            <li><b>${nuevos.length}</b> no están en esta app: se agregan con sus atenciones.</li>
+            <li><b>${coinc.length}</b> ya están (mismo DNI, historia clínica o nombre y fecha de nacimiento): se les suman ${conAdd.reduce((s, x) => s + x.add.length, 0)} atenciones que esta app no tiene y se completan datos vacíos.</li>
+          </ul>
+          <div class="note">No se reemplaza ni se borra nada de lo que ya está en esta app: ni pacientes, ni atenciones, ni la configuración.</div>
+          <div class="actions"><button class="btn primary" id="m-yes" ${plan.length ? "" : "disabled"}>Agregar</button><button class="btn" id="m-no">Cancelar</button></div>`;
+        $("modal").hidden = false; $("m-no").onclick = closeModal;
+        $("m-yes").onclick = () => { const R = unir(plan); closeModal(); render(false); toast(R.nuevos + " pacientes agregados, " + R.act + " completados y " + R.evs + " atenciones sumadas. Nada se reemplazó."); };
+      };
+      rd.readAsText(f);
+    }
+
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir };
+  })();
+
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
 
   /* ================= Inicio: búsqueda y avance ================= */
@@ -3034,20 +3854,22 @@ const HBFua = (() => {
     const D = derive(p), lastE = p.events.length ? p.events.slice().sort(C.byDate).pop() : null;
     return `<button class="prow" data-act="open" data-id="${esc(p.id)}"><span class="pmain"><b>${pname(p)}${p.example ? ' <span class="tag">Ejemplo</span>' : ""}</b>
       <small>${p.dni ? "DNI " + esc(p.dni) + " · " : ""}${p.hc ? "HC " + esc(p.hc) + " · " : ""}${esc(C.ageLabel(D.age))} · ${esc(C.groupLabel(D.g, D.pv))}</small>
+      ${p.address && q.trim() && (qDir || C.matches({ address: p.address }, q, true)) ? `<small>Dirección: ${esc(p.address)}</small>` : ""}
       <small>${lastE ? "Última atención: " + fmtDate(lastE.date) + " · " + esc(lastE.type) : "Sin atenciones registradas"}</small></span>${pill(D.cls)}</button>`;
   }
   function resultsHtml(limit, full) {
     const qq = q.trim(), n = Store.count();
     if (!qq && !full) return `<p class="muted">${Store.st.loading ? "Cargando registros…" : n ? "Escriba para buscar entre " + n + (n === 1 ? " paciente registrado." : " pacientes registrados.") : "Aún no hay pacientes registrados. La lista de Pacientes muestra uno de ejemplo."}</p>`;
-    const found = Store.list().filter((p) => C.matches(p, qq)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    const found = Store.list().filter((p) => C.matches(p, qq, qDir)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
     if (!found.length && !qq) return `<p class="muted">Cargando registros…</p>`;
     if (!found.length) return `<p class="muted">Sin coincidencias para «${esc(qq)}».</p><div class="actions"><button class="btn primary" data-act="new-patient">Registrar como paciente nuevo</button></div>`;
     const more = found.length - limit;
     return `<div class="plist">${found.slice(0, limit).map(patientRow).join("")}</div>${more > 0 ? (full ? `<div class="actions"><button class="btn" data-act="more">Mostrar más (${more} restantes)</button></div>` : `<p class="muted">${more} coincidencias más: afine la búsqueda.</p>`) : ""}`;
   }
   const searchCard = (limit, full) => `<section class="card"><h2>${full ? "Pacientes" : "Buscar paciente"}</h2>
-      <div class="searchrow"><input id="q" type="search" data-q="${full ? "full" : "top"}" placeholder="DNI, nombre, historia clínica o teléfono" value="${esc(q)}" autocomplete="off" aria-label="Buscar paciente">
+      <div class="searchrow"><input id="q" type="search" data-q="${full ? "full" : "top"}" placeholder="${qDir ? "Calle, urbanización, AA. HH. o sector" : "DNI, nombre, historia clínica, teléfono o dirección"}" value="${esc(q)}" autocomplete="off" aria-label="Buscar paciente">
         <button class="btn primary" data-act="new-patient" ${Store.st.mode === "pending" ? "disabled" : ""}>Nuevo paciente</button></div>
+      <label class="check" for="q-dir" style="margin-top:6px"><input type="checkbox" id="q-dir" ${qDir ? "checked" : ""}> Buscar solo por dirección</label>
       <div id="q-res">${resultsHtml(limit, full)}</div></section>`;
 
   function storeNote() {
@@ -3072,7 +3894,7 @@ const HBFua = (() => {
     return P;
   }
   const goals2 = () => { const g = goals(); return { c: g.goalC, s: g.goalS, v: g.goalV, e: g.goalE }; };
-  function goals() { const P = C.prof(), g = Store.meta()["goals_" + P.id] || {}; return { goalC: g.c != null ? g.c : P.goalC, goalS: g.s != null ? g.s : P.goalS, goalV: g.v != null ? g.v : P.goalV || 0, goalE: g.e != null ? g.e : P.goalE || 0 }; }
+  function goals() { if (C.prof().sinMetas) return { goalC: 0, goalS: 0, goalV: 0, goalE: 0 }; const P = C.prof(), g = Store.meta()["goals_" + P.id] || {}; return { goalC: g.c != null ? g.c : P.goalC, goalS: g.s != null ? g.s : P.goalS, goalV: g.v != null ? g.v : P.goalV || 0, goalE: g.e != null ? g.e : P.goalE || 0 }; }
   const sesionesIn = (pp) => (Store.meta().sesiones || []).filter((x) => x.date >= pp.from && x.date <= pp.to).sort(C.byDate);
   function license() { try { const B = window.AndroidBridge; if (B && B.licenseState) return JSON.parse(B.licenseState()); } catch (e) { /* sin licencia */ } return null; }
   // Cada clave de activación inicia un ciclo; dentro de cada ciclo se cuentan periodos de 30 días
@@ -3150,24 +3972,25 @@ const HBFua = (() => {
       + (P.goalV ? pend("Visita domiciliaria: días 7 a 15 o inasistencia", PD.visit715, (x) => `<li>${openBtn(x.p)} · ${esc(x.why)}</li>`, "Sin visitas pendientes.") : "")
       : pend("Visitas domiciliarias", PD.visit, (x) => `<li>${openBtn(x.p)} · ${esc(x.label)}${x.off ? " · " + fmtDate(x.date) : ""}</li>`, "Sin visitas pendientes.");
     return `${licenseNote()}${storeNote()}${searchCard(6, false)}
-    <section class="card"><h2>Avance del periodo</h2>
+    ${P.sinMetas ? Cuadro.homeCard() : `    <section class="card"><h2>Avance del periodo</h2>
       <p class="muted">${esc(perLabel(pp))}${pp.future ? " · el periodo todavía no empieza" : " · día " + idx + " de " + pp.days}</p>
       <div class="tiles">
         <div class="tile"><span class="lab">Hoy</span><span class="val">${hoy.c} <small>${hoy.c === 1 ? "consulta" : "consultas"}</small></span><small>${esc(P.secondLabel)} hoy: ${hoy.v} · otras atenciones: ${hoy.o}</small></div>
-        <div class="tile"><span class="lab">${esc(C.prof().mainMany || "Consultas médicas")} del periodo</span><span class="val">${R.consult.meta} <small>de ${G.goalC}</small></span>${meter(R.consult.meta, G.goalC)}<small>${faltaC ? "Faltan " + faltaC : "Meta cumplida"}</small></div>
-        <div class="tile"><span class="lab">${esc(P.secondLabel)} del periodo</span><span class="val">${S.meta} <small>de ${G.goalS}</small></span>${meter(S.meta, G.goalS)}<small>${P.secondKey === "tele" ? R.tele.in715 + " entre los días 7 y 15 del tratamiento · " : ""}${faltaS ? "faltan " + faltaS : "meta cumplida"}</small></div>
-        ${P.goalV ? `<div class="tile"><span class="lab">Visitas domiciliarias del periodo</span><span class="val">${R.visit.meta} <small>de ${G.goalV}</small></span>${meter(R.visit.meta, G.goalV)}<small>${R.visit.in715} entre los días 7 y 15 · ${R.visit.inasist} por inasistencia</small></div>
-        <div class="tile"><span class="lab">Sesiones educativas del periodo</span><span class="val">${sesionesIn(pp).length} <small>de ${G.goalE}</small></span>${meter(sesionesIn(pp).length, G.goalE)}<small><button type="button" class="linkbtn" data-act="ses-new">Registrar sesión educativa</button></small></div>` : ""}
+        <div class="tile"><span class="lab">${esc(C.prof().mainMany || "Consultas médicas")} del periodo</span><span class="val">${R.consult.meta}${G.goalC ? ` <small>de ${G.goalC}</small>` : ""}</span>${G.goalC ? meter(R.consult.meta, G.goalC) : ""}<small>${faltaC ? "Faltan " + faltaC : "Meta cumplida"}</small></div>
+        <div class="tile"><span class="lab">${esc(P.secondLabel)} del periodo</span><span class="val">${S.meta}${G.goalS ? ` <small>de ${G.goalS}</small>` : ""}</span>${G.goalS ? meter(S.meta, G.goalS) : ""}<small>${P.secondKey === "tele" ? R.tele.in715 + " entre los días 7 y 15 del tratamiento · " : ""}${faltaS ? "faltan " + faltaS : "meta cumplida"}</small></div>
+        ${P.goalV ? `<div class="tile"><span class="lab">Visitas domiciliarias del periodo</span><span class="val">${R.visit.meta}${G.goalV ? ` <small>de ${G.goalV}</small>` : ""}</span>${G.goalV ? meter(R.visit.meta, G.goalV) : ""}<small>${R.visit.in715} entre los días 7 y 15 · ${R.visit.inasist} por inasistencia</small></div>
+        <div class="tile"><span class="lab">Sesiones educativas del periodo</span><span class="val">${sesionesIn(pp).length}${G.goalE ? ` <small>de ${G.goalE}</small>` : ""}</span>${G.goalE ? meter(sesionesIn(pp).length, G.goalE) : ""}<small><button type="button" class="linkbtn" data-act="ses-new">Registrar sesión educativa</button></small></div>` : ""}
         <div class="tile"><span class="lab">Ritmo necesario</span><span class="val">${C.f1(faltaC / left)} <small>consultas por día</small></span><small>${C.f1(faltaS / left)} ${esc(P.secondMany)} por día · ${left === 1 ? "hoy es el último día del periodo" : "quedan " + left + " días, contando hoy"}</small></div>
       </div>
       <p class="muted">Solo suman a las metas las atenciones a ${esc(P.targetText)}.</p>
       ${chartHtml(R, pp, G.goalC, idx)}
       <div class="actions"><button class="btn" data-act="route" data-to="reporte">Ver informe del periodo →</button><button class="btn" data-act="ses-new">Registrar sesión educativa</button></div>
-    </section>
+    </section>`}
     ${(() => { const n = C.dupGroups(list).reduce((t, g) => t + g.idx.length - 1, 0); return n ? `<div class="note warn"><b>${n} ${n === 1 ? "atención repetida" : "atenciones repetidas"} el mismo día.</b> En la meta cuenta una por paciente por día. <button type="button" class="linkbtn" data-act="route" data-to="ajustes">Revisar y eliminar en Ajustes</button></div>` : ""; })()}
     <section class="card"><h2>Atenciones de hoy (${todays.length})</h2>
       ${todays.length ? `<ul class="rowlist">${todays.map(({ p, e, i }) => `<li><button class="btn small" data-act="del-today" data-p="${esc(p.id)}" data-i="${i}" aria-label="Eliminar esta atención" style="float:right;color:var(--sev);border-color:var(--sev)">Eliminar</button>${openBtn(p)} · ${esc(e.type)}${e.hbAdj != null ? " · Hb ajustada " + C.f1(e.hbAdj) + " g/dL" : ""}${e.dx ? ' · <span class="code">' + esc(e.dx) + "</span>" : ""}${e.ref ? " · " + esc(e.ref) : ""}</li>`).join("")}</ul>` : `<p class="muted">Todavía no registra atenciones hoy. Busque al paciente y registre la atención desde su pestaña Atenciones.</p>`}
     </section>
+    ${P.sinMetas ? "" : Cuadro.homeCard()}
     <section class="card"><h2>Pendientes de seguimiento</h2>
       ${PD.severe.length ? `<div class="note stop"><b>Anemia severa sin referencia registrada:</b> ${PD.severe.map((x) => openBtn(x.p)).join(", ")}. Refiera de inmediato a un establecimiento de mayor complejidad.</div>` : ""}
       <div class="cols4">
@@ -3184,7 +4007,7 @@ const HBFua = (() => {
     </section>`;
   }
   const viewPacientes = () => `${storeNote()}${searchCard(listLimit, true)}
-    <div class="actions"><button class="btn" data-act="backup">Respaldo completo (pacientes, configuración y fotos)</button><button class="btn" data-act="restore">Restaurar respaldo</button><button class="btn" data-act="merge">Agregar pacientes de otra app</button></div>`;
+    <div class="actions"><button class="btn" data-act="backup">Respaldo completo (pacientes, configuración y fotos)</button><button class="btn" data-act="restore">Restaurar respaldo</button></div>`;
 
   /* ================= Ajustes ================= */
   function fuaCfgCard() {
@@ -3507,7 +4330,7 @@ const HBFua = (() => {
       <p class="muted">Código del equipo: <span class="code">${esc(L.code)}</span>. ${isDemo(L) ? "Para seguir después de la prueba, solicite la clave de 40 días con este código; los pacientes se conservan." : "Cada clave dura 40 días; al vencer, la app pide una nueva para este teléfono."}</p>
       ${(L.history || []).length > 1 ? `<ul class="rowlist">${L.history.map((h, n) => `<li>Clave ${n + 1}: colocada el ${fmtShort(h.date)}, vigente hasta el ${fmtShort(h.expires)}</li>`).join("")}</ul>` : ""}</section>` : ""}
     <section class="card"><h2>Respaldo</h2>
-      <div class="actions"><button class="btn" data-act="backup">Respaldo completo (pacientes, configuración y fotos)</button><button class="btn" data-act="restore">Restaurar respaldo</button><button class="btn" data-act="merge">Agregar pacientes de otra app</button></div>
+      <div class="actions"><button class="btn" data-act="backup">Respaldo completo (pacientes, configuración y fotos)</button><button class="btn" data-act="restore">Restaurar respaldo</button></div>
       ${autoBakAvail() ? `<h3>Respaldo automático semanal</h3>
         <div class="checks"><label class="check" for="ab-on"><input type="checkbox" id="ab-on" data-ab="1" ${autoBakOn() ? "checked" : ""}>Guardar sola una copia completa cada 7 días en el teléfono</label></div>
         <p class="muted">${m.autoBak && m.autoBak.date ? `Última copia: <b>${fmtDate(m.autoBak.date)}</b>${m.autoBak.path ? " en " + esc(m.autoBak.path) : ""}. ` : "Todavía no se guardó ninguna copia automática. "}Se conservan las 4 más recientes. Las copias tienen datos de pacientes: mantenga el teléfono con bloqueo de pantalla.</p>
@@ -3710,6 +4533,7 @@ const HBFua = (() => {
       </div>
       <label class="field" for="f-notes"><span>Observaciones</span><textarea id="f-notes" data-k="notes">${esc(p.notes)}</textarea></label>
     </section>`}
+    ${p.example || isOtro(p) ? "" : Cuadro.fichaCard(p)}
     ${p.example || isOtro(p) ? "" : contCard(p)}
     ${p.example || isOtro(p) ? "" : entCard(p, D)}
     ${p.example ? "" : linkCard(D)}
@@ -4441,10 +5265,10 @@ const HBFua = (() => {
       </div>
       ${Store.st.loading ? `<div class="note warn">Todavía se están cargando registros: las cifras pueden subir.</div>` : ""}
       <div class="tiles">
-        <div class="tile"><span class="lab">${esc(C.prof().mainMany || "Consultas médicas")}</span><span class="val">${R.consult.meta} <small>de ${G.goalC}</small></span>${meter(R.consult.meta, G.goalC)}</div>
-        <div class="tile"><span class="lab">${esc(P.secondLabel)}</span><span class="val">${S.meta} <small>de ${G.goalS}</small></span>${meter(S.meta, G.goalS)}</div>
-        ${P.goalV ? `<div class="tile"><span class="lab">Visitas domiciliarias</span><span class="val">${R.visit.meta} <small>de ${G.goalV}</small></span>${meter(R.visit.meta, G.goalV)}</div>
-        <div class="tile"><span class="lab">Sesiones educativas</span><span class="val">${sesionesIn(pp).length} <small>de ${G.goalE}</small></span>${meter(sesionesIn(pp).length, G.goalE)}</div>` : ""}
+        <div class="tile"><span class="lab">${esc(C.prof().mainMany || "Consultas médicas")}</span><span class="val">${R.consult.meta}${G.goalC ? ` <small>de ${G.goalC}</small>` : ""}</span>${G.goalC ? meter(R.consult.meta, G.goalC) : ""}</div>
+        <div class="tile"><span class="lab">${esc(P.secondLabel)}</span><span class="val">${S.meta}${G.goalS ? ` <small>de ${G.goalS}</small>` : ""}</span>${G.goalS ? meter(S.meta, G.goalS) : ""}</div>
+        ${P.goalV ? `<div class="tile"><span class="lab">Visitas domiciliarias</span><span class="val">${R.visit.meta}${G.goalV ? ` <small>de ${G.goalV}</small>` : ""}</span>${G.goalV ? meter(R.visit.meta, G.goalV) : ""}</div>
+        <div class="tile"><span class="lab">Sesiones educativas</span><span class="val">${sesionesIn(pp).length}${G.goalE ? ` <small>de ${G.goalE}</small>` : ""}</span>${G.goalE ? meter(sesionesIn(pp).length, G.goalE) : ""}</div>` : ""}
         <div class="tile"><span class="lab">Pacientes atendidos en consulta</span><span class="val">${R.consult.pts.size}</span><small>Nuevos registrados en el periodo: ${R.nuevos}</small></div>
         <div class="tile"><span class="lab">Registro completo</span><span class="val">${R.reg.his} <small>de ${R.reg.base} en HIS</small></span><small>En historia clínica o SIHCE: ${R.reg.hc}</small></div>
       </div>
@@ -4608,6 +5432,7 @@ const HBFua = (() => {
   function hdrUpdate() {
     const box = $("hdr-prog"); if (!box) return;
     try {
+      if (C.prof().sinMetas) { const h = Cuadro.hdr(); $("hdr-txt").innerHTML = h.txt; $("hdr-pace").textContent = h.pace; $("hdr-bar").style.transform = "scaleX(" + h.frac + ")"; box.hidden = false; return; }
       const P = C.prof(), pp = currentPeriod(), G = goals(), R = C.monthReport(Store.list(), pp), t = C.today();
       const day = pp.future ? 0 : Math.min(pp.days, C.daysBetween(pp.from, t) + 1), done = R.consult.meta, goal = G.goalC || 0;
       const left = Math.max(1, pp.days - day + 1), need = Math.max(0, goal - done);
@@ -4977,6 +5802,14 @@ const HBFua = (() => {
     if (route !== "inicio") { setRoute("inicio", true); return true; }
     return false;
   }
+  $("imp-cuadro").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onFile(f); });
+  $("imp-add").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onUnirFile(f); });
+  document.addEventListener("change", (e) => {
+    if (!e.target || e.target.id !== "q-dir") return;
+    qDir = e.target.checked; const i = $("q"); if (!i) return;
+    i.placeholder = qDir ? "Calle, urbanización, AA. HH. o sector" : "DNI, nombre, historia clínica, teléfono o dirección";
+    const full = i.dataset.q === "full"; listLimit = 40; $("q-res").innerHTML = resultsHtml(full ? listLimit : 6, full); i.focus();
+  });
   $("imp").addEventListener("change", (e) => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
     const rd = new FileReader();
@@ -4995,43 +5828,6 @@ const HBFua = (() => {
         toast(n + (n === 1 ? " paciente restaurado." : " pacientes restaurados.") + (nb ? " " + nb + (nb === 1 ? " tiene" : " tienen") + " fechas que no existen: revise su ficha." : ""));
       } catch (err) { toast("El archivo no es un respaldo de esta app."); }
       e.target.value = "";
-    };
-    rd.readAsText(f);
-  });
-
-  // Agregar pacientes de otra app: primero muestra cuántos son nuevos y cuántos ya existían; nada se reemplaza ni se borra
-  $("imp2").addEventListener("change", (e) => {
-    const f = e.target.files && e.target.files[0]; if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => {
-      e.target.value = "";
-      let j = null; try { j = JSON.parse(String(rd.result)); } catch (err) { toast("El archivo no es un respaldo de pacientes (JSON)."); return; }
-      const list = Array.isArray(j) ? j : j && Array.isArray(j.patients) ? j.patients : j && Array.isArray(j.pacientes) ? j.pacientes : j && j.patient ? [Object.assign({}, j.patient, { events: j.followups || j.events || [] })] : null;
-      if (!list) { toast("El archivo no tiene pacientes para agregar."); return; }
-      if (j && j.patients && j.checksum) { const bad = checkBackup(j); if (bad) { toast(bad.replace("No se restauró nada.", "No se agregó nada.")); return; } }
-      const src = (j && (j.app || j.appName)) || "otra", plan = Store.mergePlan(list, String(src).slice(0, 40));
-      if (!plan.nuevos && !plan.existentes) { toast("El archivo no tiene pacientes para agregar."); return; }
-      const nada = !plan.nuevos && !plan.evSuma && !plan.conDatos;
-      const pl = (n, a, b) => n + " " + (n === 1 ? a : b);
-      $("modal-body").innerHTML = `<h2 id="m-title">Agregar pacientes de otra app</h2>
-        <p class="muted">Archivo: ${esc(f.name)}${j && j.app ? " · app " + esc(j.app) : ""}</p>
-        <ul class="merge-sum">
-          <li><b class="num">${plan.nuevos}</b> ${plan.nuevos === 1 ? "paciente nuevo" : "pacientes nuevos"}: se agregan con todas sus atenciones (${pl(plan.evNuevos, "atención", "atenciones")}).</li>
-          <li><b class="num">${plan.existentes}</b> ${plan.existentes === 1 ? "paciente ya existía" : "pacientes ya existían"} (mismo DNI, historia clínica o nombre y fecha de nacimiento): se ${plan.evSuma === 1 ? "suma" : "suman"} ${pl(plan.evSuma, "atención que faltaba", "atenciones que faltaban")}${plan.conDatos ? " y se completan los datos vacíos de " + pl(plan.conDatos, "paciente", "pacientes") : ""}.${plan.sinCambios ? " " + pl(plan.sinCambios, "queda", "quedan") + " sin cambios." : ""}</li>
-        </ul>
-        <p class="muted">No se reemplaza ni se borra ningún paciente, atención ni la configuración de esta app. Si agrega el mismo archivo otra vez, no se duplica nada.</p>
-        <div class="actions">${nada ? "" : `<button class="btn primary" id="mg-ok">Agregar</button>`}<button class="btn" id="m-no">${nada ? "Cerrar" : "Cancelar"}</button></div>`;
-      $("modal").hidden = false;
-      $("m-no").onclick = closeModal;
-      if (nada) { $("m-no").focus(); return; }
-      $("mg-ok").focus();
-      $("mg-ok").onclick = async () => {
-        $("mg-ok").disabled = true;
-        // copia del estado actual antes de agregar (como en «Restaurar respaldo»)
-        try { await Store.photoPut("respaldo", "previo", JSON.stringify(await backupData("completo"))); Store.setMeta("preRestore", C.today()); } catch (err) { closeModal(); toast("No se pudo guardar una copia del estado actual; no se agregó nada."); return; }
-        Store.mergeApply(plan); closeModal(); render(false);
-        toast(pl(plan.nuevos, "paciente nuevo agregado", "pacientes nuevos agregados") + " · " + pl(plan.evSuma, "atención sumada", "atenciones sumadas") + " a pacientes que ya existían.");
-      };
     };
     rd.readAsText(f);
   });
@@ -5328,7 +6124,13 @@ const HBFua = (() => {
     else if (a === "dl-report") download(repFile("txt"), reportTxt(), "Informe del periodo");
     else if (a === "dl-csv") download(repFile("csv"), C.csvMonth(Store.list(), reportPeriod()), "Atenciones del periodo (CSV)");
     else if (a === "backup") { backupData("completo").then((exp) => { Store.setMeta("lastBackup", C.today()); download("respaldo_" + C.prof().id + "_" + C.today() + ".json", JSON.stringify(exp, null, 1), "Respaldo de todos los pacientes (JSON)"); render(false); }); }
-    else if (a === "merge") { closeModal(); $("imp2").click(); }
+    else if (a === "cuadro-imp") Cuadro.pick();
+    else if (a === "pac-exp") Cuadro.exportarPacientes();
+    else if (a === "pac-add") Cuadro.pickUnir();
+    else if (a === "cuadro-exp") Cuadro.exportar();
+    else if (a === "cuadro-seg") Cuadro.listModal();
+    else if (a === "cuadro-sf") (b.dataset.chip === "aband" ? Cuadro.sfAband() : Cuadro.sfModal(b.dataset.tab));
+    else if (a === "cuadro-plan") Cuadro.planModal(b.dataset.tab);
     else if (a === "restore") confirmBox("¿Restaurar un respaldo? Los pacientes del archivo se suman a los de este equipo; si un paciente está en ambos, queda la versión más reciente. Antes se guarda una copia del estado actual.", "Elegir archivo", () => $("imp").click());
     else if (a === "retry") Store.retry();
     else if (a === "his-save") {
@@ -5394,7 +6196,13 @@ const HBFua = (() => {
         ${item('data-act="ses-new" id="mas-ses-new"', '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>', "Registrar sesión educativa", "")}
         ${item('data-act="backup" id="mas-backup"', '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>', "Respaldo completo", "Pacientes, configuración y fotos")}
         ${item('data-act="restore" id="mas-restore"', '<path d="M12 20V9M7.5 13.5 12 9l4.5 4.5"/><path d="M5 5h14"/>', "Restaurar respaldo", "Pide confirmación antes de elegir el archivo")}
-        ${item('data-act="merge" id="mas-merge"', '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8"/><path d="M18 8v6M15 11h6"/>', "Agregar pacientes de otra app", "Suma pacientes y atenciones sin reemplazar ni borrar nada")}
+        ${item('data-act="pac-exp" id="mas-pac-exp"', '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>', "Pasar pacientes a otra app", "Archivo para agregarlos en otra app HB")}
+        ${item('data-act="pac-add" id="mas-pac-add"', '<path d="M20 12H8M12 7l-5 5 5 5"/><path d="M4 4v16"/>', "Agregar pacientes de otra app", "Suma pacientes y atenciones; no reemplaza nada")}
+        ${C.prof().cuadro ? `${item('data-act="cuadro-imp" id="mas-cuadro-imp"', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M9.5 4v16M12 13v5M10 16l2 2 2-2"/>', "Importar cuadro del establecimiento", "Excel de anemia y suplementación (.xlsx)")}
+        ${item('data-act="cuadro-exp" id="mas-cuadro-exp"', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M9.5 4v16M12 18v-5M10 15l2-2 2 2"/>', "Exportar cuadro del establecimiento", "Mismo formato, Hb como número")}
+        ${item('data-act="cuadro-seg" id="mas-cuadro-seg"', '<path d="M5 6h14M5 12h14M5 18h9"/><circle cx="18.5" cy="18" r="1.5"/>', "Alertas de la norma", "Vencidos, sin Hb, no responden, al límite")}
+        ${item('data-act="cuadro-plan" id="mas-cuadro-plan"', '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>', "Plan del día", "A quién citar, telemonitorear y visitar")}
+        ${item('data-act="cuadro-sf" id="mas-cuadro-sf"', '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/>', "Pacientes por SF y citas", "Anemia y preventivo, SF1 a SF6, abandonos")}` : ""}
         ${item('data-act="route" data-to="ajustes" id="mas-ajustes"', '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/>', "Ajustes", "Activación, seguridad, FUA, laboratorio, correo diario y periodos")}
         <div class="actions"><button class="btn" id="m-no">Cerrar</button></div></div>`;
       $("modal").hidden = false; $("modal").classList.add("as-sheet");

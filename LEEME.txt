@@ -26,3 +26,5 @@ HB v2.30 (4 de diciembre de 2026) - versiones web
   DNI, historia clinica o nombre y fecha de nacimiento) solo se suman las atenciones que faltan y se
   completan datos vacios.
 - Mas > Pasar pacientes a otra app: crea el archivo para agregarlos en otra app.
+- Buscar paciente: tambien encuentra por direccion; la casilla "Buscar solo por direccion" busca
+  solo en la direccion y el sector (calle, urbanizacion, AA. HH.).

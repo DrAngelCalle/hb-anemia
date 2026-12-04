@@ -1237,10 +1237,11 @@ const Clin = (() => {
   const norm = (s) => String(s == null ? "" : s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
   const ymOf = (s) => String(s || "").slice(0, 7);
   const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
-  function matches(p, q) {
+  function matches(p, q, dir) {
     const t = norm(q).split(/\s+/).filter(Boolean);
     if (!t.length) return true;
-    const hay = norm(p.name) + " " + (p.dni || "") + " " + norm(p.hc) + " " + (p.phone1 || "") + " " + (p.phone2 || "") + " " + norm(p.madreNombre) + " " + (p.madreDni || "");
+    const adr = norm(p.address) + " " + norm(p.cuadro && p.cuadro.sector);
+    const hay = dir ? adr : norm(p.name) + " " + (p.dni || "") + " " + norm(p.hc) + " " + (p.phone1 || "") + " " + (p.phone2 || "") + " " + norm(p.madreNombre) + " " + (p.madreDni || "") + " " + adr;
     return t.every((x) => hay.includes(x));
   }
   // Semanas de gestación proyectadas desde la fecha en que se registraron
@@ -2859,7 +2860,7 @@ const HBFua = (() => {
 
   /* ================= Estado de la interfaz ================= */
   const ROUTES = ["inicio", "pacientes", "paciente", "reporte", "ajustes", "sesiones"], PTABS = ["ficha", "evaluacion", "atenciones", "his", "fua"];
-  let route = "inicio", ptab = "ficha", cur = null, q = "", listLimit = 40, draft = blankDraft(), lk = { q: "", as: "mother" };
+  let route = "inicio", ptab = "ficha", cur = null, q = "", qDir = false, listLimit = 40, draft = blankDraft(), lk = { q: "", as: "mother" };
   let repYm = "", noteDraft = blankNote(), DL = null, stale = false, dOpen = {}, refTab = "m0";
 
   function derive(p) {
@@ -3552,7 +3553,12 @@ const HBFua = (() => {
           ${opt && opt.lista ? `<button class="hz-btn hz-ok" data-hecho="${esc(opt.lista)}" data-id="${esc(p.id)}" aria-pressed="${opt.done ? "true" : "false"}">${ICO.ok}<span>${opt.done ? "Hecho" : "Marcar hecho"}</span></button>` : ""}
         </div></article>`;
     }
-    const buscaOk = (p, q) => !q || (H(p.name) + " " + (p.dni || "") + " " + (p.hc || "") + " " + H((p.cuadro || {}).sector || "")).includes(H(q));
+    const buscaOk = (p, q, dir) => {
+      const t = H(q).split(" ").filter(Boolean); if (!t.length) return true;
+      const adr = H(p.address || "") + " " + H((p.cuadro || {}).sector || "");
+      const hay = dir ? adr : H(p.name) + " " + (p.dni || "") + " " + (p.hc || "") + " " + (p.phone1 || "") + " " + adr;
+      return t.every((x) => hay.includes(x));
+    };
     function abrirHoja(html, onReady) {
       $("modal-body").innerHTML = html; $("modal").hidden = false;
       const body = $("modal-body"); body.scrollTop = 0; let el = body.parentElement; while (el && el !== document.body) { el.scrollTop = 0; el = el.parentElement; }
@@ -3561,7 +3567,7 @@ const HBFua = (() => {
     }
 
     /* ---- Plan del día ---- */
-    let planD = "", planTab = "citar", planQ = "";
+    let planD = "", planTab = "citar", planQ = "", planDir = false;
     const PLAN_TABS = [["citar", "Llamar o citar"], ["tlm", "Telemonitoreo"], ["visita", "Visitas"]];
     let planMemo = null;
     function planCache(d) { if (planMemo && planMemo.d === d && Date.now() - planMemo.at < 1500) return planMemo.P; const P = planDia(d); planMemo = { d, at: Date.now(), P }; return P; }
@@ -3574,7 +3580,7 @@ const HBFua = (() => {
           <h2>Plan del día</h2>
           <div class="hz-day"><button class="hz-ib" id="pd-prev" aria-label="Día anterior">${ICO.back}</button><label class="hz-dl" for="pd-d"><b>${dl || "Día"}</b> <input type="date" id="pd-d" value="${d}"></label><button class="hz-ib" id="pd-next" aria-label="Día siguiente">${ICO.next}</button></div>
           <div class="hz-tabs" role="tablist">${PLAN_TABS.map(([k, n]) => `<button role="tab" class="hz-tab" data-tab="${k}" aria-selected="${planTab === k}">${n}<b>${pend(k)}</b></button>`).join("")}</div>
-          <input class="hz-q" id="pd-q" type="search" placeholder="Buscar por nombre, DNI, HC o sector" value="${esc(planQ)}">
+          <div class="hz-row"><input class="hz-q" id="pd-q" type="search" placeholder="${planDir ? "Calle, urbanización, AA. HH. o sector" : "Nombre, DNI, HC, teléfono o dirección"}" value="${esc(planQ)}"><label class="check"><input type="checkbox" id="pd-dir" ${planDir ? "checked" : ""}> Solo por dirección</label></div>
         </div><div id="pd-list"></div><div class="actions" style="margin-top:12px"><button class="btn" id="m-no">Cerrar</button></div>`, (body) => {
         $("m-no").onclick = () => { planD = ""; planQ = ""; closeModal(); };
         $("pd-prev").onclick = () => { planD = C.addDays(d, -1); planModal(); };
@@ -3582,6 +3588,7 @@ const HBFua = (() => {
         $("pd-d").onchange = (e) => { if (C.parseDate(e.target.value)) { planD = e.target.value; planModal(); } };
         body.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { planTab = b.dataset.tab; planModal(); }));
         $("pd-q").oninput = (e) => { planQ = e.target.value; lista(); };
+        $("pd-dir").onchange = (e) => { planDir = e.target.checked; $("pd-q").placeholder = planDir ? "Calle, urbanización, AA. HH. o sector" : "Nombre, DNI, HC, teléfono o dirección"; lista(); $("pd-q").focus(); };
         $("pd-list").addEventListener("click", (e) => {
           const b = e.target.closest("[data-hecho]"); if (!b) return;
           hechoSet(d, b.dataset.hecho, b.dataset.id, b.getAttribute("aria-pressed") !== "true"); planModal();
@@ -3589,7 +3596,7 @@ const HBFua = (() => {
         lista();
       });
       function lista() {
-        const done = Hc.ids[planTab] || [], L = P[planTab].filter((x) => buscaOk(x.p, planQ));
+        const done = Hc.ids[planTab] || [], L = P[planTab].filter((x) => buscaOk(x.p, planQ, planDir));
         const A = L.filter((x) => !done.includes(x.p.id)), B = L.filter((x) => done.includes(x.p.id)), tot = P[planTab].length, hechos = P[planTab].length - pend(planTab);
         const ayuda = { citar: "Citas de hoy a 2 días, niños que faltaron hace hasta 7 días y controles de Hb que tocan.", tlm: "Seguimientos de la norma con la ventana abierta, el de los días 7 a 15 del tratamiento y los programados en el cuadro.", visita: "1.ª visita de la norma, niños que faltaron de 8 a 30 días y visitas programadas en el cuadro. Ordenadas por sector para armar la ruta." }[planTab];
         let html = `<div class="hz-prog"><div class="hz-bar"><i style="width:${tot ? Math.round(100 * hechos / tot) : 0}%"></i></div><span>${hechos} de ${tot} hechos</span></div><p class="hz-help">${ayuda}</p>`;
@@ -3606,7 +3613,7 @@ const HBFua = (() => {
     }
 
     /* ---- Pacientes por SF ---- */
-    let sfTab = "an", sfChip = "", sfFaltan = false, sfQ = "";
+    let sfTab = "an", sfChip = "", sfFaltan = false, sfQ = "", sfDir = false;
     const SUBS = [["sf1", "SF1"], ["sf2", "SF2"], ["sf3", "SF3"], ["sf4", "SF4"], ["sf5", "SF5"], ["sf6", "SF6"], ["aband", "Abandono +3 meses"], ["sf0", "Sin entrega"]];
     function sfModal(tab) {
       if (tab) { sfTab = tab; sfChip = ""; }
@@ -3617,19 +3624,21 @@ const HBFua = (() => {
           <div class="hz-tabs" role="tablist">${[["an", "Con anemia"], ["pr", "Preventivo"]].map(([k, n]) => `<button role="tab" class="hz-tab" data-g="${k}" aria-selected="${sfTab === k}">${n}<b>${cnt(k)}</b></button>`).join("")}</div>
           <div class="hz-chips">${SUBS.map(([k, n]) => { const L = G[sfTab][k] || []; if (!L.length) return ""; const f = L.filter((x) => x.I.dias != null && x.I.dias < 0).length;
             return `<button class="hz-fchip${k === "aband" ? " hz-fchip-bad" : ""}" data-sf="${k}" aria-pressed="${sfChip === k}">${n} <b>${L.length}</b>${f && k !== "aband" && k !== "sf0" ? `<small>${f} faltaron</small>` : ""}</button>`; }).join("")}</div>
-          <div class="hz-row"><input class="hz-q" id="sf-q" type="search" placeholder="Buscar por nombre, DNI, HC o sector" value="${esc(sfQ)}"><label class="check"><input type="checkbox" id="sf-f" ${sfFaltan ? "checked" : ""}> Solo los que faltaron</label></div>
+          <div class="hz-row"><input class="hz-q" id="sf-q" type="search" placeholder="${sfDir ? "Calle, urbanización, AA. HH. o sector" : "Nombre, DNI, HC, teléfono o dirección"}" value="${esc(sfQ)}"><label class="check"><input type="checkbox" id="sf-d" ${sfDir ? "checked" : ""}> Solo por dirección</label><label class="check"><input type="checkbox" id="sf-f" ${sfFaltan ? "checked" : ""}> Solo los que faltaron</label></div>
         </div><div id="sf-list"></div><div class="actions" style="margin-top:12px"><button class="btn" id="m-no">Cerrar</button></div>`, (body) => {
         $("m-no").onclick = () => { sfQ = ""; closeModal(); };
         body.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { sfTab = b.dataset.g; sfChip = ""; sfModal(); }));
         body.querySelectorAll("[data-sf]").forEach((b) => b.addEventListener("click", () => { sfChip = b.dataset.sf; sfModal(); }));
         $("sf-q").oninput = (e) => { sfQ = e.target.value; lista(); };
         $("sf-f").onchange = (e) => { sfFaltan = e.target.checked; lista(); };
+        $("sf-d").onchange = (e) => { sfDir = e.target.checked; $("sf-q").placeholder = sfDir ? "Calle, urbanización, AA. HH. o sector" : "Nombre, DNI, HC, teléfono o dirección"; lista(); $("sf-q").focus(); };
         lista();
       });
       function lista() {
-        const L = (G[sfTab][sfChip] || []).filter((x) => buscaOk(x.p, sfQ) && (!sfFaltan || (x.I.dias != null && x.I.dias < 0)));
+        const base = sfQ.trim() ? SUBS.reduce((acc, [k]) => acc.concat(G[sfTab][k] || []), []) : (G[sfTab][sfChip] || []);
+        const L = base.filter((x) => buscaOk(x.p, sfQ, sfDir) && (!sfFaltan || (x.I.dias != null && x.I.dias < 0)));
         const ay = sfChip === "aband" ? "Más de 3 meses sin acudir a su cita. Llamar o visitar para retomar el tratamiento." : sfChip === "sf0" ? "No hay entregas en el cuadro ni en la app: registre la entrega para calcular su cita." : sfChip === "sf6" ? "Completaron las 6 entregas: toca el control de Hb y evaluar el alta." : "Primero los que faltaron a su cita; luego por los días que faltan.";
-        $("sf-list").innerHTML = `<p class="hz-help">${ay} La cita es cuando se acaba el hierro de la última entrega.</p>` + (L.length ? L.map((x) => tarjeta(x)).join("") : `<p class="hz-empty">Nadie en esta lista${sfQ || sfFaltan ? " con ese filtro" : ""}.</p>`);
+        $("sf-list").innerHTML = (sfQ.trim() ? `<p class="hz-help"><b>${L.length}</b> ${L.length === 1 ? "niño coincide" : "niños coinciden"} en todo el grupo (todas las SF).</p>` : "") + `<p class="hz-help">${ay} La cita es cuando se acaba el hierro de la última entrega.</p>` + (L.length ? L.map((x) => tarjeta(x)).join("") : `<p class="hz-empty">Nadie en esta lista${sfQ || sfFaltan ? " con ese filtro" : ""}.</p>`);
         $("sf-list").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
       }
     }
@@ -3845,20 +3854,22 @@ const HBFua = (() => {
     const D = derive(p), lastE = p.events.length ? p.events.slice().sort(C.byDate).pop() : null;
     return `<button class="prow" data-act="open" data-id="${esc(p.id)}"><span class="pmain"><b>${pname(p)}${p.example ? ' <span class="tag">Ejemplo</span>' : ""}</b>
       <small>${p.dni ? "DNI " + esc(p.dni) + " · " : ""}${p.hc ? "HC " + esc(p.hc) + " · " : ""}${esc(C.ageLabel(D.age))} · ${esc(C.groupLabel(D.g, D.pv))}</small>
+      ${p.address && q.trim() && (qDir || C.matches({ address: p.address }, q, true)) ? `<small>Dirección: ${esc(p.address)}</small>` : ""}
       <small>${lastE ? "Última atención: " + fmtDate(lastE.date) + " · " + esc(lastE.type) : "Sin atenciones registradas"}</small></span>${pill(D.cls)}</button>`;
   }
   function resultsHtml(limit, full) {
     const qq = q.trim(), n = Store.count();
     if (!qq && !full) return `<p class="muted">${Store.st.loading ? "Cargando registros…" : n ? "Escriba para buscar entre " + n + (n === 1 ? " paciente registrado." : " pacientes registrados.") : "Aún no hay pacientes registrados. La lista de Pacientes muestra uno de ejemplo."}</p>`;
-    const found = Store.list().filter((p) => C.matches(p, qq)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    const found = Store.list().filter((p) => C.matches(p, qq, qDir)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
     if (!found.length && !qq) return `<p class="muted">Cargando registros…</p>`;
     if (!found.length) return `<p class="muted">Sin coincidencias para «${esc(qq)}».</p><div class="actions"><button class="btn primary" data-act="new-patient">Registrar como paciente nuevo</button></div>`;
     const more = found.length - limit;
     return `<div class="plist">${found.slice(0, limit).map(patientRow).join("")}</div>${more > 0 ? (full ? `<div class="actions"><button class="btn" data-act="more">Mostrar más (${more} restantes)</button></div>` : `<p class="muted">${more} coincidencias más: afine la búsqueda.</p>`) : ""}`;
   }
   const searchCard = (limit, full) => `<section class="card"><h2>${full ? "Pacientes" : "Buscar paciente"}</h2>
-      <div class="searchrow"><input id="q" type="search" data-q="${full ? "full" : "top"}" placeholder="DNI, nombre, historia clínica o teléfono" value="${esc(q)}" autocomplete="off" aria-label="Buscar paciente">
+      <div class="searchrow"><input id="q" type="search" data-q="${full ? "full" : "top"}" placeholder="${qDir ? "Calle, urbanización, AA. HH. o sector" : "DNI, nombre, historia clínica, teléfono o dirección"}" value="${esc(q)}" autocomplete="off" aria-label="Buscar paciente">
         <button class="btn primary" data-act="new-patient" ${Store.st.mode === "pending" ? "disabled" : ""}>Nuevo paciente</button></div>
+      <label class="check" for="q-dir" style="margin-top:6px"><input type="checkbox" id="q-dir" ${qDir ? "checked" : ""}> Buscar solo por dirección</label>
       <div id="q-res">${resultsHtml(limit, full)}</div></section>`;
 
   function storeNote() {
@@ -5793,6 +5804,12 @@ const HBFua = (() => {
   }
   $("imp-cuadro").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onFile(f); });
   $("imp-add").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onUnirFile(f); });
+  document.addEventListener("change", (e) => {
+    if (!e.target || e.target.id !== "q-dir") return;
+    qDir = e.target.checked; const i = $("q"); if (!i) return;
+    i.placeholder = qDir ? "Calle, urbanización, AA. HH. o sector" : "DNI, nombre, historia clínica, teléfono o dirección";
+    const full = i.dataset.q === "full"; listLimit = 40; $("q-res").innerHTML = resultsHtml(full ? listLimit : 6, full); i.focus();
+  });
   $("imp").addEventListener("change", (e) => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
     const rd = new FileReader();

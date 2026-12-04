@@ -790,6 +790,9 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-meta { font-size: 13px; color: var(--muted); }
 .hz-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .hz-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.hz-filt { margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.hz-filt summary { cursor: pointer; padding: 4px 0; }
+.hz-fgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
 .hz-ok[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
 
 /* v2.29: quitar un código del resumen del HIS */
@@ -2860,7 +2863,7 @@ const HBFua = (() => {
 
   /* ================= Estado de la interfaz ================= */
   const ROUTES = ["inicio", "pacientes", "paciente", "reporte", "ajustes", "sesiones"], PTABS = ["ficha", "evaluacion", "atenciones", "his", "fua"];
-  let route = "inicio", ptab = "ficha", cur = null, q = "", qDir = false, listLimit = 40, draft = blankDraft(), lk = { q: "", as: "mother" };
+  let route = "inicio", ptab = "ficha", cur = null, q = "", qDir = false, qF = {}, listLimit = 40, draft = blankDraft(), lk = { q: "", as: "mother" };
   let repYm = "", noteDraft = blankNote(), DL = null, stale = false, dOpen = {}, refTab = "m0";
 
   function derive(p) {
@@ -3668,6 +3671,74 @@ const HBFua = (() => {
         <div class="actions"><button class="btn" data-act="cuadro-seg">Alertas de la norma (${alertas})</button><button class="btn" data-act="cuadro-exp">Exportar el cuadro</button></div>
       </section>`;
     }
+    // Pendientes de cada niño (para filtrar la búsqueda): plan de hoy sin marcar, alertas de la norma y citas perdidas
+    let pendMemo = null;
+    function pendientes() {
+      if (pendMemo && Date.now() - pendMemo.at < 3000) return pendMemo.M;
+      const t = C.today(), M = new Map(), add = (p, txt) => { const a = M.get(p.id) || []; if (!a.includes(txt)) a.push(txt); M.set(p.id, a); };
+      const P = planCache(t), Hc = hechoGet(t), N = { citar: "Llamar o citar", tlm: "Telemonitoreo", visita: "Visita" };
+      Object.keys(N).forEach((k) => P[k].forEach((x) => { if (!(Hc.ids[k] || []).includes(x.p.id)) add(x.p, N[k] + ": " + x.why); }));
+      const L = seguimiento();
+      [["venc", "Norma vencida"], ["falta", "Faltó"], ["sinHb", "Sin Hb de control"], ["noResp", "No responde"], ["aband", "Abandono"], ["sinDosaje", "Sin dosaje de Hb"], ["alta", "Evaluar alta"], ["limite", "Hb al límite"]]
+        .forEach(([k, n]) => L[k].forEach((x) => add(x.p, n + ": " + x.why)));
+      const G = porSF();
+      Object.values(G).forEach((o) => Object.values(o).forEach((a) => a.forEach((x) => { if (x.I.dias != null && x.I.dias < 0) add(x.p, "No asistió a su cita del " + fmtDate(x.I.cita) + " (" + -x.I.dias + " días)"); })));
+      pendMemo = { at: Date.now(), M };
+      return M;
+    }
+    const pend = (id) => (C.prof().cuadro ? pendientes().get(id) || null : null);
+
+    /* ---- Filtros de la búsqueda de pacientes ---- */
+    let infoMemo = null;
+    function infoMapa() {
+      if (infoMemo && Date.now() - infoMemo.at < 3000) return infoMemo;
+      const t = C.today(), M = new Map(), P = planCache(t), Hc = hechoGet(t);
+      Store.list().forEach((p) => { if (!p.example) { const x = grupoDe(p, t); M.set(p.id, { g: x ? x.g : "", I: x ? x.I : sfInfo(p, t) }); } });
+      const tlm = new Set(P.tlm.filter((x) => !(Hc.ids.tlm || []).includes(x.p.id)).map((x) => x.p.id));
+      infoMemo = { at: Date.now(), M, tlm };
+      return infoMemo;
+    }
+    const EDADES = [["", "Todas las edades"], ["m0_5", "Menores de 6 meses"], ["m6_11", "6 a 11 meses"], ["m12_23", "12 a 23 meses"], ["m24_35", "24 a 35 meses"], ["m36", "36 meses o más"], ["sinfn", "Sin fecha de nacimiento"]];
+    const FILT = [
+      ["edad", "Edad", EDADES],
+      ["sexo", "Sexo", [["", "Todos"], ["F", "Niñas"], ["M", "Niños"]]],
+      ["grupo", "Grupo", [["", "Todos"], ["an", "Con diagnóstico de anemia"], ["pr", "Preventivo"]]],
+      ["sf", "Suplementación que le toca", [["", "Todas"], ["sf1", "SF1"], ["sf2", "SF2"], ["sf3", "SF3"], ["sf4", "SF4"], ["sf5", "SF5"], ["sf6", "SF6"], ["fin", "Completó las 6"]]],
+      ["cita", "Cita", [["", "Todas"], ["toca", "Le toca cita (hoy a 7 días)"], ["hoy", "Cita hoy"], ["vencida", "No asistió a su cita"], ["despues", "Cita en más de 7 días"], ["sin", "Sin cita calculada"]]],
+      ["tlm", "Telemonitoreo", [["", "Todos"], ["si", "Le toca telemonitoreo hoy"], ["no", "No le toca"]]]
+    ];
+    const nFiltros = (F) => FILT.filter(([k]) => F[k]).length + (F.pend ? 1 : 0);
+    function resumenFiltros(F) { const n = nFiltros(F); return n ? n + (n === 1 ? " filtro activo" : " filtros activos") : "Sin filtros"; }
+    function filtro(p, F) {
+      if (!C.prof().cuadro || !F || !nFiltros(F)) return true;
+      if (p.example) return false;
+      const X = infoMapa(), x = X.M.get(p.id) || { g: "", I: { n: 0, dias: null } }, I = x.I;
+      if (F.edad) { const a = C.ageAt(p.dob, C.today()), m = a ? a.months : null;
+        if (F.edad === "sinfn" ? m != null : m == null || !({ m0_5: m < 6, m6_11: m >= 6 && m < 12, m12_23: m >= 12 && m < 24, m24_35: m >= 24 && m < 36, m36: m >= 36 })[F.edad]) return false; }
+      if (F.sexo && p.sex !== F.sexo) return false;
+      if (F.grupo && x.g !== F.grupo) return false;
+      if (F.sf) { const nx = I.n >= 6 ? "fin" : "sf" + (I.n + 1); if (!x.g || nx !== F.sf) return false; }
+      if (F.cita) { const d = I.dias, ok = { toca: d != null && d >= 0 && d <= 7, hoy: d === 0, vencida: d != null && d < 0, despues: d != null && d > 7, sin: d == null }[F.cita]; if (!ok || (F.cita !== "sin" && !x.g)) return false; }
+      if (F.tlm) { const t = X.tlm.has(p.id); if ((F.tlm === "si") !== t) return false; }
+      if (F.pend && !pend(p.id)) return false;
+      return true;
+    }
+    function filtrosHtml(F) {
+      if (!C.prof().cuadro) return "";
+      F = F || {}; const n = nFiltros(F);
+      return `<details class="hz-filt" ${n ? "open" : ""}><summary><b>Filtros</b> · <span id="qf-sum">${esc(resumenFiltros(F))}</span></summary>
+        <div class="hz-fgrid">${FILT.map(([k, lab, ops]) => `<label class="field" for="qf-${k}"><span>${esc(lab)}</span><select id="qf-${k}" data-qf="${k}">${ops.map(([v, t]) => `<option value="${v}" ${(F[k] || "") === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`).join("")}</div>
+        <div class="hz-row" style="margin-top:6px"><label class="check" for="qf-pend"><input type="checkbox" id="qf-pend" data-qf="pend" ${F.pend ? "checked" : ""}> Solo los que tienen pendientes</label><button class="btn" data-act="qf-clear" ${n ? "" : "disabled"}>Quitar filtros</button></div>
+      </details>`;
+    }
+    function filaInfo(p) {
+      if (!C.prof().cuadro) return "";
+      const x = infoMapa().M.get(p.id); if (!x || !x.g) { const pe = pend(p.id); return pe ? `<small class="sev-txt">Pendiente: ${esc(pe[0])}${pe.length > 1 ? " y " + (pe.length - 1) + " más" : ""}</small>` : ""; }
+      const I = x.I, E = estadoCita(I), nx = I.n >= 6 ? "completó las 6 entregas" : "le toca SF" + (I.n + 1), tl = infoMapa().tlm.has(p.id) ? " · telemonitoreo hoy" : "";
+      const pe = pend(p.id);
+      return `<small class="${E.cls === "late" ? "sev-txt" : ""}">${x.g === "an" ? "Anemia" : "Preventivo"} · ${esc(nx)} · ${esc(E.txt)}${esc(tl)}</small>${pe ? `<small class="sev-txt">Pendiente: ${esc(pe[0])}${pe.length > 1 ? " y " + (pe.length - 1) + " más" : ""}</small>` : ""}`;
+    }
+
     function sfAband() { const G = porSF(); sfTab = (G.an.aband || []).length ? "an" : "pr"; sfChip = "aband"; sfModal(); }
 
     // Franja superior sin metas: niños al día
@@ -3844,7 +3915,7 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -3855,12 +3926,13 @@ const HBFua = (() => {
     return `<button class="prow" data-act="open" data-id="${esc(p.id)}"><span class="pmain"><b>${pname(p)}${p.example ? ' <span class="tag">Ejemplo</span>' : ""}</b>
       <small>${p.dni ? "DNI " + esc(p.dni) + " · " : ""}${p.hc ? "HC " + esc(p.hc) + " · " : ""}${esc(C.ageLabel(D.age))} · ${esc(C.groupLabel(D.g, D.pv))}</small>
       ${p.address && q.trim() && (qDir || C.matches({ address: p.address }, q, true)) ? `<small>Dirección: ${esc(p.address)}</small>` : ""}
+      ${p.example ? "" : Cuadro.filaInfo(p)}
       <small>${lastE ? "Última atención: " + fmtDate(lastE.date) + " · " + esc(lastE.type) : "Sin atenciones registradas"}</small></span>${pill(D.cls)}</button>`;
   }
   function resultsHtml(limit, full) {
     const qq = q.trim(), n = Store.count();
-    if (!qq && !full) return `<p class="muted">${Store.st.loading ? "Cargando registros…" : n ? "Escriba para buscar entre " + n + (n === 1 ? " paciente registrado." : " pacientes registrados.") : "Aún no hay pacientes registrados. La lista de Pacientes muestra uno de ejemplo."}</p>`;
-    const found = Store.list().filter((p) => C.matches(p, qq, qDir)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    if (!qq && !full && !Cuadro.nFiltros(qF)) return `<p class="muted">${Store.st.loading ? "Cargando registros…" : n ? "Escriba para buscar entre " + n + (n === 1 ? " paciente registrado." : " pacientes registrados.") : "Aún no hay pacientes registrados. La lista de Pacientes muestra uno de ejemplo."}</p>`;
+    const found = Store.list().filter((p) => C.matches(p, qq, qDir) && Cuadro.filtro(p, qF)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
     if (!found.length && !qq) return `<p class="muted">Cargando registros…</p>`;
     if (!found.length) return `<p class="muted">Sin coincidencias para «${esc(qq)}».</p><div class="actions"><button class="btn primary" data-act="new-patient">Registrar como paciente nuevo</button></div>`;
     const more = found.length - limit;
@@ -3870,6 +3942,7 @@ const HBFua = (() => {
       <div class="searchrow"><input id="q" type="search" data-q="${full ? "full" : "top"}" placeholder="${qDir ? "Calle, urbanización, AA. HH. o sector" : "DNI, nombre, historia clínica, teléfono o dirección"}" value="${esc(q)}" autocomplete="off" aria-label="Buscar paciente">
         <button class="btn primary" data-act="new-patient" ${Store.st.mode === "pending" ? "disabled" : ""}>Nuevo paciente</button></div>
       <label class="check" for="q-dir" style="margin-top:6px"><input type="checkbox" id="q-dir" ${qDir ? "checked" : ""}> Buscar solo por dirección</label>
+      ${Cuadro.filtrosHtml(qF)}
       <div id="q-res">${resultsHtml(limit, full)}</div></section>`;
 
   function storeNote() {
@@ -5805,7 +5878,9 @@ const HBFua = (() => {
   $("imp-cuadro").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onFile(f); });
   $("imp-add").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onUnirFile(f); });
   document.addEventListener("change", (e) => {
-    if (!e.target || e.target.id !== "q-dir") return;
+    if (!e.target) return;
+    if (e.target.dataset && e.target.dataset.qf) { const k = e.target.dataset.qf; qF = Object.assign({}, qF, { [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }); const sm = $("qf-sum"); if (sm) sm.textContent = Cuadro.resumenFiltros(qF); const cb = document.querySelector("[data-act=qf-clear]"); if (cb) cb.disabled = !Cuadro.nFiltros(qF); const i2 = $("q"), full2 = i2 && i2.dataset.q === "full"; listLimit = 40; $("q-res").innerHTML = resultsHtml(full2 ? listLimit : 6, full2); return; }
+    if (e.target.id !== "q-dir") return;
     qDir = e.target.checked; const i = $("q"); if (!i) return;
     i.placeholder = qDir ? "Calle, urbanización, AA. HH. o sector" : "DNI, nombre, historia clínica, teléfono o dirección";
     const full = i.dataset.q === "full"; listLimit = 40; $("q-res").innerHTML = resultsHtml(full ? listLimit : 6, full); i.focus();
@@ -6125,6 +6200,7 @@ const HBFua = (() => {
     else if (a === "dl-csv") download(repFile("csv"), C.csvMonth(Store.list(), reportPeriod()), "Atenciones del periodo (CSV)");
     else if (a === "backup") { backupData("completo").then((exp) => { Store.setMeta("lastBackup", C.today()); download("respaldo_" + C.prof().id + "_" + C.today() + ".json", JSON.stringify(exp, null, 1), "Respaldo de todos los pacientes (JSON)"); render(false); }); }
     else if (a === "cuadro-imp") Cuadro.pick();
+    else if (a === "qf-clear") { qF = {}; render(false); }
     else if (a === "pac-exp") Cuadro.exportarPacientes();
     else if (a === "pac-add") Cuadro.pickUnir();
     else if (a === "cuadro-exp") Cuadro.exportar();

@@ -790,6 +790,9 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-meta { font-size: 13px; color: var(--muted); }
 .hz-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .hz-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.maplink, .hz-addr { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.hz-addr { display: inline-flex; gap: 4px; align-items: flex-start; }
+.hz-addr svg { width: 15px; height: 15px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-filt { margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
 .hz-filt summary { cursor: pointer; padding: 4px 0; }
 .hz-fgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
@@ -3526,8 +3529,12 @@ const HBFua = (() => {
       wa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-3.6A8 8 0 1 1 8 19z"/><path d="M9 9.5c.3 2 2.3 4.1 4.5 4.6l1.2-1.1 1.6.8-.4 1.4c-3.6.3-7.5-3.6-7.2-7.2l1.4-.4.8 1.6z"/></svg>',
       ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
       back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
-      next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'
+      next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+      pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>'
     };
+    // Google Maps: la dirección con el distrito para que la encuentre mejor
+    const mapsUrl = (adr) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(String(adr || "").trim() + (/lurigancho|sjl|lima/i.test(adr || "") ? "" : ", San Juan de Lurigancho, Lima") + ", Perú");
+    function abrirMapa(adr) { const a = document.createElement("a"); a.href = mapsUrl(adr); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
     const telOf = (s) => { const m = String(s || "").replace(/[^\d/ ,;-]/g, "").match(/9\d{8}|\d{7,9}/); return m ? m[0] : ""; };
     function estadoCita(I) {
       if (I.dias == null) return { cls: "none", txt: "Sin entregas registradas: no hay cita calculada" };
@@ -3550,7 +3557,7 @@ const HBFua = (() => {
         ${opt && opt.why ? `<p class="hz-why">${esc(opt.why)}</p>` : ""}
         <p class="hz-st"><span class="hz-dot"></span>${esc(E.txt)}${I.last ? `<span class="hz-sub"> · última entrega ${esc(fmtDate(I.last))}</span>` : ""}</p>
         <p class="hz-meta">${meta}</p>
-        ${p.address ? `<p class="hz-meta">${esc(p.address)}</p>` : ""}
+        ${p.address ? `<p class="hz-meta"><a class="hz-addr" href="${esc(mapsUrl(p.address))}" target="_blank" rel="noopener" title="Ver en Google Maps">${ICO.pin}<span>${esc(p.address)}</span></a></p>` : ""}
         <div class="hz-acts">
           ${tel ? `<a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar ${esc(tel)}</span></a><a class="hz-btn" href="https://wa.me/51${tel.length === 9 ? tel : ""}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ICO.wa}<span>WhatsApp</span></a>` : `<span class="hz-sub">Sin teléfono en la ficha</span>`}
           ${opt && opt.lista ? `<button class="hz-btn hz-ok" data-hecho="${esc(opt.lista)}" data-id="${esc(p.id)}" aria-pressed="${opt.done ? "true" : "false"}">${ICO.ok}<span>${opt.done ? "Hecho" : "Marcar hecho"}</span></button>` : ""}
@@ -3752,6 +3759,7 @@ const HBFua = (() => {
       return `<section class="card"><h2>Cuadro del establecimiento</h2>
         ${p.sex ? "" : `<div class="note warn">Falta el sexo de este niño en el cuadro: complételo en Datos del paciente.</div>`}
         <div class="grid"><label class="field" for="f-estadoSeg"><span>Estado del seguimiento</span><select id="f-estadoSeg" data-k="estadoSeg"><option value="">Sin dato</option>${opts}</select><small>Pasa a CONDICION al exportar el cuadro.</small></label></div>
+        ${p.address ? `<p><a class="hz-btn" href="${esc(mapsUrl(p.address))}" target="_blank" rel="noopener">Ver la dirección en Google Maps</a></p>` : ""}
         ${S.length ? `<p>Hb registradas: ${S.map((h) => C.f1(h.v) + (h.date ? " (" + fmtDate(h.date) + ")" : "")).join(" → ")} g/dL</p>` : ""}
         ${c ? `<p class="muted">${[c.inicio ? "Inicio: " + fmtDate(c.inicio) : "", c.episodios && c.episodios.length > 1 ? c.episodios.length + " episodios de anemia" : "", c.entregas && c.entregas.length ? c.entregas.length + " entregas (última " + fmtDate(c.entregas[c.entregas.length - 1]) + ")" : "",
           c.tecnica ? "Técnica: " + c.tecnica : "", c.sector ? "Sector: " + c.sector : "", c.producto ? "Producto: " + c.producto : "", c.condicion ? "En el cuadro: " + c.condicion : "", c.ferritina ? "Ferritina: " + c.ferritina : "", c.obs ? "Obs.: " + c.obs : ""].filter(Boolean).map(esc).join(" · ")}</p>
@@ -3915,7 +3923,7 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -3925,7 +3933,7 @@ const HBFua = (() => {
     const D = derive(p), lastE = p.events.length ? p.events.slice().sort(C.byDate).pop() : null;
     return `<button class="prow" data-act="open" data-id="${esc(p.id)}"><span class="pmain"><b>${pname(p)}${p.example ? ' <span class="tag">Ejemplo</span>' : ""}</b>
       <small>${p.dni ? "DNI " + esc(p.dni) + " · " : ""}${p.hc ? "HC " + esc(p.hc) + " · " : ""}${esc(C.ageLabel(D.age))} · ${esc(C.groupLabel(D.g, D.pv))}</small>
-      ${p.address && q.trim() && (qDir || C.matches({ address: p.address }, q, true)) ? `<small>Dirección: ${esc(p.address)}</small>` : ""}
+      ${p.address && (C.prof().cuadro || (q.trim() && (qDir || C.matches({ address: p.address }, q, true)))) ? `<small>Dirección: ${C.prof().cuadro ? `<span class="maplink" data-maps="${esc(p.address)}" role="link" title="Ver en Google Maps">${esc(p.address)}</span>` : esc(p.address)}</small>` : ""}
       ${p.example ? "" : Cuadro.filaInfo(p)}
       <small>${lastE ? "Última atención: " + fmtDate(lastE.date) + " · " + esc(lastE.type) : "Sin atenciones registradas"}</small></span>${pill(D.cls)}</button>`;
   }
@@ -5877,6 +5885,7 @@ const HBFua = (() => {
   }
   $("imp-cuadro").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onFile(f); });
   $("imp-add").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onUnirFile(f); });
+  document.addEventListener("click", (e) => { const m = e.target && e.target.closest && e.target.closest("[data-maps]"); if (!m) return; e.preventDefault(); e.stopPropagation(); Cuadro.abrirMapa(m.dataset.maps); }, true);
   document.addEventListener("change", (e) => {
     if (!e.target) return;
     if (e.target.dataset && e.target.dataset.qf) { const k = e.target.dataset.qf; qF = Object.assign({}, qF, { [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }); const sm = $("qf-sum"); if (sm) sm.textContent = Cuadro.resumenFiltros(qF); const cb = document.querySelector("[data-act=qf-clear]"); if (cb) cb.disabled = !Cuadro.nFiltros(qF); const i2 = $("q"), full2 = i2 && i2.dataset.q === "full"; listLimit = 40; $("q-res").innerHTML = resultsHtml(full2 ? listLimit : 6, full2); return; }

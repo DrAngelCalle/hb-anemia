@@ -831,6 +831,7 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 <div class="toast" id="toast" role="status" hidden></div>
 <input type="file" id="imp" accept=".json,application/json" hidden>
 <input type="file" id="imp-cuadro" hidden>
+<input type="file" id="imp-add" hidden>
 
 <script id="logic">
 /* Lógica clínica: funciones puras, sin DOM. Fuentes: NTS 213-MINSA/DGIESP-2024 (RM 251-2024, RM 429-2024)
@@ -3738,13 +3739,103 @@ const HBFua = (() => {
       const sty = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="0.0"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`;
       const bytes = HBRegXlsx.zip([["[Content_Types].xml", ct], ["_rels/.rels", rels], ["xl/workbook.xml", wb], ["xl/_rels/workbook.xml.rels", wbr], ["xl/styles.xml", sty],
         ["xl/worksheets/sheet1.xml", sheet(AN, R.an, [[25, EST], [26, ["ABANDONO", "SI", "NO"]]])], ["xl/worksheets/sheet2.xml", sheet(PR, R.pr, [[15, EST]])]]);
-      const name = "Cuadro_anemia_suplementacion_" + C.today() + ".xlsx", B = window.AndroidBridge;
-      if (B && B.saveFileB64 && !B.isWeb) { B.saveFileB64(name, HBRegXlsx.b64(bytes)); return; }
-      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = name;
-      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-      toast("Cuadro exportado: " + R.an.length + " niños en ANEMIA y " + R.pr.length + " en PREVENTIVO.");
+      const name = "Cuadro_anemia_suplementacion_" + C.today() + ".xlsx";
+      entregar(name, bytes, XLSX_MIME, "Cuadro de anemia y suplementación", R.an.length + " niños en ANEMIA y " + R.pr.length + " en PREVENTIVO");
     }
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband };
+    /* ---------- Entregar un archivo: Guardar en Drive (compartir) o descargar ---------- */
+    const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    function bajar(name, bytes, mime) {
+      const B = window.AndroidBridge;
+      if (B && B.saveFileB64 && !B.isWeb) { B.saveFileB64(name, HBRegXlsx.b64(bytes)); return; }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: mime })); a.download = name;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    }
+    async function compartir(name, bytes, mime, titulo) {
+      const B = window.AndroidBridge;
+      if (B && B.shareFiles && !B.isWeb) { B.shareFiles(JSON.stringify([{ name, b64: HBRegXlsx.b64(bytes) }]), "", titulo, titulo + " · " + fmtDate(C.today()) + ". Contiene datos personales de salud: no lo reenvíe."); return true; }
+      try {
+        const file = new File([bytes], name, { type: mime });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: titulo }); return true; }
+      } catch (e) { if (e && e.name === "AbortError") return true; }
+      return false;
+    }
+    function entregar(name, bytes, mime, titulo, resumen) {
+      $("modal-body").innerHTML = `<h2>${esc(titulo)} listo</h2><p>${esc(resumen)}.</p>
+        <p class="muted">«Guardar en Drive» abre el menú de compartir del teléfono: elija <b>Drive</b> y la carpeta donde guarda el cuadro. Si guarda con el mismo nombre en la misma carpeta, Drive conserva las versiones anteriores.</p>
+        <div class="actions"><button class="btn primary" id="m-drive">Guardar en Drive o compartir</button><button class="btn" id="m-down">Descargar al teléfono</button><button class="btn" id="m-no">Cerrar</button></div>`;
+      $("modal").hidden = false; $("m-no").onclick = closeModal;
+      $("m-down").onclick = () => { bajar(name, bytes, mime); closeModal(); toast("Archivo descargado: " + name); };
+      $("m-drive").onclick = async () => { const ok = await compartir(name, bytes, mime, titulo); if (!ok) { bajar(name, bytes, mime); toast("Este navegador no permite compartir: se descargó el archivo. Súbalo a Drive desde Descargas."); } closeModal(); };
+    }
+
+    /* ---------- Pasar pacientes a otra app (HB) sin reemplazar lo que ya tiene ---------- */
+    function exportarPacientes() {
+      const ps = Store.exportAll().patients.filter((p) => !p.example);
+      if (!ps.length) { toast("No hay pacientes para pasar."); return; }
+      const j = { tipo: "traspaso", app: C.prof().id, appName: C.prof().name, fecha: C.today(), patients: ps };
+      const bytes = new TextEncoder().encode(JSON.stringify(j));
+      entregar("pacientes_" + C.prof().id + "_" + C.today() + ".json", bytes, "application/json", "Pacientes de " + C.prof().name, ps.length + " pacientes con sus atenciones. En la otra app use Más › Agregar pacientes de otra app");
+    }
+    const nmKey = (s) => H(s).replace(/[^A-Z ]/g, "").split(" ").filter(Boolean).sort().join(" ");
+    function matchPac(r, list, ids) {
+      return (r.id && ids.get(r.id)) || (r.dni && /^\d{8}$/.test(r.dni) && list.find((p) => p.dni === r.dni))
+        || (r.hc && /\d/.test(r.hc) && r.dob && list.find((p) => String(p.hc || "").trim() === String(r.hc).trim() && p.dob === r.dob))
+        || (r.dob && list.find((p) => p.dob === r.dob && nmKey(p.name) === nmKey(r.name))) || null;
+    }
+    const evKey = (e) => [e.date, e.type, e.hb || "", (e.entrega && e.entrega.dias) || ""].join("|");
+    function planUnir(raws) {
+      const list = Store.list().filter((p) => !p.example), ids = new Map(list.map((p) => [p.id, p])), plan = [];
+      raws.forEach((r) => {
+        if (!r || typeof r !== "object" || r.example || !(r.name || r.dni)) return;
+        const p = matchPac(r, list, ids);
+        if (!p) { plan.push({ r, nuevo: true, ev: (r.events || []).length }); return; }
+        const have = new Set((p.events || []).map((e) => e.id)), keys = new Set((p.events || []).map(evKey));
+        const add = (r.events || []).filter((e) => e && !have.has(e.id) && !keys.has(evKey(e)));
+        plan.push({ r, p, add });
+      });
+      return plan;
+    }
+    function unir(plan) {
+      let nuevos = 0, act = 0, evs = 0;
+      const FILL = ["dni", "hc", "dob", "sex", "phone1", "phone2", "address", "seguro", "padron", "altitude", "notes", "reference"];
+      plan.forEach((x) => {
+        if (x.nuevo) {
+          const raw = JSON.parse(JSON.stringify(x.r));
+          if (Store.list().some((p) => p.id === raw.id)) raw.id = "";
+          raw.updated = Date.now(); nuevos += Store.importAll({ patients: [raw] }); evs += x.ev; return;
+        }
+        let ch = false; const p = x.p;
+        FILL.forEach((k) => { if (x.r[k] && !String(p[k] == null ? "" : p[k]).trim()) { p[k] = x.r[k]; ch = true; } });
+        if (!p.cuadro && x.r.cuadro) { p.cuadro = x.r.cuadro; ch = true; }
+        if (!p.estadoSeg && x.r.estadoSeg) { p.estadoSeg = x.r.estadoSeg; ch = true; }
+        if (x.add.length) { p.events = (p.events || []).concat(JSON.parse(JSON.stringify(x.add))).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)); evs += x.add.length; ch = true; }
+        if (ch) { Store.save(p); act++; }
+      });
+      return { nuevos, act, evs };
+    }
+    function pickUnir() { const i = $("imp-add"); if (i) { i.value = ""; i.click(); } }
+    function onUnirFile(f) {
+      const rd = new FileReader();
+      rd.onload = () => {
+        let raws = null;
+        try { const j = JSON.parse(String(rd.result)); raws = Array.isArray(j.patients) ? j.patients : j.patient ? [Object.assign({}, j.patient, { events: j.followups || j.events || [] })] : null; } catch (e) { raws = null; }
+        if (!raws) { toast("El archivo no es un respaldo ni un traspaso de pacientes de estas apps."); return; }
+        const plan = planUnir(raws), nuevos = plan.filter((x) => x.nuevo), coinc = plan.filter((x) => !x.nuevo), conAdd = coinc.filter((x) => x.add.length);
+        $("modal-body").innerHTML = `<h2>Agregar pacientes de otra app</h2>
+          <p>El archivo trae <b>${plan.length}</b> pacientes.</p>
+          <ul>
+            <li><b>${nuevos.length}</b> no están en esta app: se agregan con sus atenciones.</li>
+            <li><b>${coinc.length}</b> ya están (mismo DNI, historia clínica o nombre y fecha de nacimiento): se les suman ${conAdd.reduce((s, x) => s + x.add.length, 0)} atenciones que esta app no tiene y se completan datos vacíos.</li>
+          </ul>
+          <div class="note">No se reemplaza ni se borra nada de lo que ya está en esta app: ni pacientes, ni atenciones, ni la configuración.</div>
+          <div class="actions"><button class="btn primary" id="m-yes" ${plan.length ? "" : "disabled"}>Agregar</button><button class="btn" id="m-no">Cancelar</button></div>`;
+        $("modal").hidden = false; $("m-no").onclick = closeModal;
+        $("m-yes").onclick = () => { const R = unir(plan); closeModal(); render(false); toast(R.nuevos + " pacientes agregados, " + R.act + " completados y " + R.evs + " atenciones sumadas. Nada se reemplazó."); };
+      };
+      rd.readAsText(f);
+    }
+
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -5701,6 +5792,7 @@ const HBFua = (() => {
     return false;
   }
   $("imp-cuadro").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onFile(f); });
+  $("imp-add").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onUnirFile(f); });
   $("imp").addEventListener("change", (e) => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
     const rd = new FileReader();
@@ -6016,6 +6108,8 @@ const HBFua = (() => {
     else if (a === "dl-csv") download(repFile("csv"), C.csvMonth(Store.list(), reportPeriod()), "Atenciones del periodo (CSV)");
     else if (a === "backup") { backupData("completo").then((exp) => { Store.setMeta("lastBackup", C.today()); download("respaldo_" + C.prof().id + "_" + C.today() + ".json", JSON.stringify(exp, null, 1), "Respaldo de todos los pacientes (JSON)"); render(false); }); }
     else if (a === "cuadro-imp") Cuadro.pick();
+    else if (a === "pac-exp") Cuadro.exportarPacientes();
+    else if (a === "pac-add") Cuadro.pickUnir();
     else if (a === "cuadro-exp") Cuadro.exportar();
     else if (a === "cuadro-seg") Cuadro.listModal();
     else if (a === "cuadro-sf") (b.dataset.chip === "aband" ? Cuadro.sfAband() : Cuadro.sfModal(b.dataset.tab));
@@ -6085,6 +6179,8 @@ const HBFua = (() => {
         ${item('data-act="ses-new" id="mas-ses-new"', '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>', "Registrar sesión educativa", "")}
         ${item('data-act="backup" id="mas-backup"', '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>', "Respaldo completo", "Pacientes, configuración y fotos")}
         ${item('data-act="restore" id="mas-restore"', '<path d="M12 20V9M7.5 13.5 12 9l4.5 4.5"/><path d="M5 5h14"/>', "Restaurar respaldo", "Pide confirmación antes de elegir el archivo")}
+        ${item('data-act="pac-exp" id="mas-pac-exp"', '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>', "Pasar pacientes a otra app", "Archivo para agregarlos en otra app HB")}
+        ${item('data-act="pac-add" id="mas-pac-add"', '<path d="M20 12H8M12 7l-5 5 5 5"/><path d="M4 4v16"/>', "Agregar pacientes de otra app", "Suma pacientes y atenciones; no reemplaza nada")}
         ${C.prof().cuadro ? `${item('data-act="cuadro-imp" id="mas-cuadro-imp"', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M9.5 4v16M12 13v5M10 16l2 2 2-2"/>', "Importar cuadro del establecimiento", "Excel de anemia y suplementación (.xlsx)")}
         ${item('data-act="cuadro-exp" id="mas-cuadro-exp"', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M9.5 4v16M12 18v-5M10 15l2-2 2 2"/>', "Exportar cuadro del establecimiento", "Mismo formato, Hb como número")}
         ${item('data-act="cuadro-seg" id="mas-cuadro-seg"', '<path d="M5 6h14M5 12h14M5 18h9"/><circle cx="18.5" cy="18" r="1.5"/>', "Alertas de la norma", "Vencidos, sin Hb, no responden, al límite")}

@@ -19,3 +19,10 @@ la-huayrona/index.html  Anemia CS La Huayrona (CS La Huayrona, San Juan de Lurig
 No aparece en la portada de las apps HB. Guarda sus pacientes aparte de las apps HB y usa
 su propio codigo de app para las claves (ACLH). Incluye importar y exportar el cuadro del
 establecimiento (Excel) y la lista de seguimiento.
+
+HB v2.30 (4 de diciembre de 2026) - versiones web
+- Mas > Agregar pacientes de otra app: suma pacientes y atenciones desde un archivo de otra app
+  (por ejemplo, Anemia CS La Huayrona). No reemplaza ni borra nada: si el paciente ya existe (mismo
+  DNI, historia clinica o nombre y fecha de nacimiento) solo se suman las atenciones que faltan y se
+  completan datos vacios.
+- Mas > Pasar pacientes a otra app: crea el archivo para agregarlos en otra app.

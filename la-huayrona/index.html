@@ -796,6 +796,9 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-cbtn svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .hz-wa { background: #e3f6e8; color: #128c3f; }
 .hz-prog-l { font-size: 14px; color: var(--accent); margin: 4px 0; }
+.hz-nc { font-size: 13.5px; font-weight: 600; color: var(--leve, #b07d00); margin: 3px 0; }
+.hz-nc2 { font-size: 13.5px; font-weight: 700; color: var(--sev); margin: 3px 0; }
+.hz-btn-bad { border-color: var(--sev); color: var(--sev); }
 .maplink, .hz-addr { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .hz-addr { display: inline-flex; gap: 4px; align-items: flex-start; }
 .hz-addr svg { width: 15px; height: 15px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2; }
@@ -3533,6 +3536,13 @@ const HBFua = (() => {
           if (late > 0 && late <= 7 && !vino) P[k].push({ p, I, why: (k === "citar" ? "No acudió a la cita del " : "No se registró la visita programada del ") + fmtDate(pr.date) + ": reprogramar", k: -late - 500 });
         });
       });
+      // No contestó 2 llamadas o más: visitar (salvo que ya tenga visita programada)
+      Store.list().forEach((p) => {
+        if (p.example || !isChild(p) || !(p.llamadas || []).length) return;
+        const L = noContesta(p, d); if (L.length < 2) return;
+        if (p.visitaProg && p.visitaProg.date >= d) return;
+        P.visita.push({ p, I: sfInfo(p, d), why: "No contestó " + L.length + " llamadas (último intento " + fmtDate(L[L.length - 1].at.slice(0, 10)) + "): visitar", k: -400 });
+      });
       // Un renglón por niño en cada lista
       Object.keys(P).forEach((k) => {
         const by = new Map(); P[k].forEach((x) => { const o = by.get(x.p.id); if (o) { if (!o.why.includes(x.why)) o.why += "; " + x.why; o.k = Math.min(o.k, x.k); } else by.set(x.p.id, Object.assign({}, x)); });
@@ -3549,6 +3559,7 @@ const HBFua = (() => {
       ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
       back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
       next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+      x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5 9 3l1.6 4.4-2 1.4a12 12 0 0 0 6.6 6.6l1.4-2 4.4 1.6-.5 2.4A2.5 2.5 0 0 1 18 19.5 15.5 15.5 0 0 1 4.5 6a2.5 2.5 0 0 1 2.1-2.5z"/><path d="M15 3l6 6M21 3l-6 6"/></svg>',
       cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
       home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5"/></svg>',
       pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>'
@@ -3593,10 +3604,12 @@ const HBFua = (() => {
         ${opt && opt.why ? `<p class="hz-why">${esc(opt.why)}</p>` : ""}
         <p class="hz-st"><span class="hz-dot"></span>${esc(E.txt)}${I.last ? `<span class="hz-sub"> · última entrega ${esc(fmtDate(I.last))}</span>` : ""}</p>
         ${progLinea(p)}
+        ${llamadaLinea(p)}
         <p class="hz-meta">${meta}</p>
         ${p.address ? `<p class="hz-meta"><a class="hz-addr" href="${esc(mapsUrl(p.address))}" target="_blank" rel="noopener" title="Ver en Google Maps">${ICO.pin}<span>${esc(p.address)}</span></a></p>` : ""}
         <div class="hz-acts">
           ${tel ? `<a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar ${esc(tel)}</span></a><a class="hz-btn" href="https://wa.me/51${tel.length === 9 ? tel : ""}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ICO.wa}<span>WhatsApp</span></a>` : `<span class="hz-sub">Sin teléfono en la ficha</span>`}
+          ${tel ? (() => { const n = noContesta(p).length; return `<button class="hz-btn${n >= 2 ? " hz-btn-bad" : ""}" data-nc="1" data-id="${esc(p.id)}">${ICO.x}<span>No contestó${n ? " (" + n + ")" : ""}</span></button>${n ? `<button class="hz-btn" data-nc="ok" data-id="${esc(p.id)}">${ICO.ok}<span>Contestó</span></button><button class="hz-btn" data-nc="undo" data-id="${esc(p.id)}"><span>Deshacer intento</span></button>` : ""}`; })() : ""}
           <button class="hz-btn" data-prog="cita" data-id="${esc(p.id)}">${ICO.cal}<span>${p.citaProg && p.citaProg.date >= C.today() ? "Cambiar cita" : "Citar"}</span></button>
           <button class="hz-btn" data-prog="visita" data-id="${esc(p.id)}">${ICO.home}<span>${p.visitaProg && p.visitaProg.date >= C.today() ? "Cambiar visita" : "Programar visita"}</span></button>
           ${opt && opt.lista ? `<button class="hz-btn hz-ok" data-hecho="${esc(opt.lista)}" data-id="${esc(p.id)}" aria-pressed="${opt.done ? "true" : "false"}">${ICO.ok}<span>${opt.done ? "Hecho" : "Marcar hecho"}</span></button>` : ""}
@@ -3613,6 +3626,36 @@ const HBFua = (() => {
       const body = $("modal-body"); body.scrollTop = 0; let el = body.parentElement; while (el && el !== document.body) { el.scrollTop = 0; el = el.parentElement; }
       body.querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
       if (onReady) onReady(body);
+    }
+
+    /* ---- Llamadas sin respuesta ---- */
+    const ahora = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return C.today() + "T" + z(d.getHours()) + ":" + z(d.getMinutes()); };
+    // Intentos sin respuesta desde el último contacto (atención registrada o cita programada), de los últimos 14 días
+    function noContesta(p, d) {
+      d = d || C.today();
+      const evs = (p.events || []).map((e) => e.date).filter((x) => x && x <= d).sort(), lastEv = evs[evs.length - 1] || "";
+      const lastOk = [lastEv, p.citaProg && p.citaProg.at, p.llamadaOk].filter(Boolean).sort().pop() || "";
+      const L = (p.llamadas || []).filter((x) => x.at.slice(0, 10) <= d && x.at > lastOk && C.daysBetween(x.at.slice(0, 10), d) <= 14);
+      return L;
+    }
+    const horaTxt = (at) => { const d = at.slice(0, 10), n = C.daysBetween(d, C.today()); return (n === 0 ? "hoy" : n === 1 ? "ayer" : fmtDate(d)) + " " + at.slice(11, 16); };
+    function llamadaLinea(p) {
+      const L = noContesta(p); if (!L.length) return "";
+      return `<p class="${L.length >= 2 ? "hz-nc2" : "hz-nc"}">${L.length >= 2 ? "No contestó al " + L.length + ".º intento: visitar" : "No contestó el 1.er intento"} · ${esc(L.map((x) => horaTxt(x.at)).join(", "))}</p>`;
+    }
+    function marcarNoContesta(id) {
+      const p = Store.list().find((x) => x.id === id); if (!p) return;
+      p.llamadas = (p.llamadas || []).concat([{ at: ahora() }]).slice(-12); Store.save(p);
+      const n = noContesta(p).length; planMemo = null; pendMemo = null; infoMemo = null;
+      toast(n >= 2 ? "No contestó al " + n + ".º intento: pasa a Visitas" : "Anotado: no contestó (1.er intento)");
+    }
+    function deshacerLlamada(id) {
+      const p = Store.list().find((x) => x.id === id); if (!p || !(p.llamadas || []).length) return;
+      p.llamadas = p.llamadas.slice(0, -1); Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Se quitó el último intento");
+    }
+    function marcarContesto(id) {
+      const p = Store.list().find((x) => x.id === id); if (!p) return;
+      p.llamadaOk = ahora(); Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Anotado: contestó");
     }
 
     /* ---- Citar o programar visita para un día ---- */
@@ -3678,6 +3721,7 @@ const HBFua = (() => {
         $("pd-dir").onchange = (e) => { planDir = e.target.checked; $("pd-q").placeholder = planDir ? "Calle, urbanización, AA. HH. o sector" : "Nombre, DNI, HC, teléfono o dirección"; lista(); $("pd-q").focus(); };
         $("pd-list").addEventListener("click", (e) => {
           const pg = e.target.closest("[data-prog]"); if (pg) { progDialog(pg.dataset.id, pg.dataset.prog, () => planModal()); return; }
+          const nc = e.target.closest("[data-nc]"); if (nc) { (nc.dataset.nc === "ok" ? marcarContesto : nc.dataset.nc === "undo" ? deshacerLlamada : marcarNoContesta)(nc.dataset.id); planModal(); return; }
           const b = e.target.closest("[data-hecho]"); if (!b) return;
           hechoSet(d, b.dataset.hecho, b.dataset.id, b.getAttribute("aria-pressed") !== "true"); planModal();
         });
@@ -3734,6 +3778,7 @@ const HBFua = (() => {
         $("sf-list").innerHTML = (sfQ.trim() ? `<p class="hz-help"><b>${L.length}</b> ${L.length === 1 ? "niño coincide" : "niños coinciden"} en todo el grupo (todas las SF).</p>` : "") + `<p class="hz-help">${ay} La cita es cuando se acaba el hierro de la última entrega.</p>` + (L.length ? L.map((x) => tarjeta(x)).join("") : `<p class="hz-empty">Nadie en esta lista${sfQ || sfFaltan ? " con ese filtro" : ""}.</p>`);
         $("sf-list").querySelectorAll('[data-act="open"]').forEach((b) => b.addEventListener("click", () => closeModal()));
         $("sf-list").querySelectorAll("[data-prog]").forEach((b) => b.addEventListener("click", () => progDialog(b.dataset.id, b.dataset.prog, () => sfModal())));
+        $("sf-list").querySelectorAll("[data-nc]").forEach((b) => b.addEventListener("click", () => { (b.dataset.nc === "ok" ? marcarContesto : b.dataset.nc === "undo" ? deshacerLlamada : marcarNoContesta)(b.dataset.id); sfModal(); }));
       }
     }
 
@@ -3772,6 +3817,7 @@ const HBFua = (() => {
       const L = seguimiento();
       [["venc", "Norma vencida"], ["falta", "Faltó"], ["sinHb", "Sin Hb de control"], ["noResp", "No responde"], ["aband", "Abandono"], ["sinDosaje", "Sin dosaje de Hb"], ["alta", "Evaluar alta"], ["limite", "Hb al límite"]]
         .forEach(([k, n]) => L[k].forEach((x) => add(x.p, n + ": " + x.why)));
+      Store.list().forEach((p) => { if (!p.example && (p.llamadas || []).length) { const n = noContesta(p, t).length; if (n >= 1) add(p, "No contestó " + n + (n === 1 ? " llamada" : " llamadas")); } });
       const G = porSF();
       Object.values(G).forEach((o) => Object.values(o).forEach((a) => a.forEach((x) => { if (x.I.dias != null && x.I.dias < 0) add(x.p, "No asistió a su cita del " + fmtDate(x.I.cita) + " (" + -x.I.dias + " días)"); })));
       pendMemo = { at: Date.now(), M };
@@ -3796,7 +3842,8 @@ const HBFua = (() => {
       ["grupo", "Grupo", [["", "Todos"], ["an", "Con diagnóstico de anemia"], ["pr", "Preventivo"]]],
       ["sf", "Suplementación que le toca", [["", "Todas"], ["sf1", "SF1"], ["sf2", "SF2"], ["sf3", "SF3"], ["sf4", "SF4"], ["sf5", "SF5"], ["sf6", "SF6"], ["fin", "Completó las 6"]]],
       ["cita", "Cita", [["", "Todas"], ["toca", "Le toca cita (hoy a 7 días)"], ["hoy", "Cita hoy"], ["vencida", "No asistió a su cita"], ["despues", "Cita en más de 7 días"], ["sin", "Sin cita calculada"]]],
-      ["tlm", "Telemonitoreo", [["", "Todos"], ["si", "Le toca telemonitoreo hoy"], ["no", "No le toca"]]]
+      ["tlm", "Telemonitoreo", [["", "Todos"], ["si", "Le toca telemonitoreo hoy"], ["no", "No le toca"]]],
+      ["llam", "Llamadas", [["", "Todas"], ["1", "No contestó 1 vez"], ["2", "No contestó 2 veces o más"], ["0", "Sin llamadas fallidas"]]]
     ];
     const nFiltros = (F) => FILT.filter(([k]) => F[k]).length + (F.pend ? 1 : 0);
     function resumenFiltros(F) { const n = nFiltros(F); return n ? n + (n === 1 ? " filtro activo" : " filtros activos") : "Sin filtros"; }
@@ -3811,6 +3858,7 @@ const HBFua = (() => {
       if (F.sf) { const nx = I.n >= 6 ? "fin" : "sf" + (I.n + 1); if (!x.g || nx !== F.sf) return false; }
       if (F.cita) { const d = I.dias, ok = { toca: d != null && d >= 0 && d <= 7, hoy: d === 0, vencida: d != null && d < 0, despues: d != null && d > 7, sin: d == null }[F.cita]; if (!ok || (F.cita !== "sin" && !x.g)) return false; }
       if (F.tlm) { const t = X.tlm.has(p.id); if ((F.tlm === "si") !== t) return false; }
+      if (F.llam) { const n = noContesta(p).length; if (F.llam === "1" ? n !== 1 : F.llam === "2" ? n < 2 : n > 0) return false; }
       if (F.pend && !pend(p.id)) return false;
       return true;
     }
@@ -3844,6 +3892,7 @@ const HBFua = (() => {
         ${p.sex ? "" : `<div class="note warn">Falta el sexo de este niño en el cuadro: complételo en Datos del paciente.</div>`}
         <div class="grid"><label class="field" for="f-estadoSeg"><span>Estado del seguimiento</span><select id="f-estadoSeg" data-k="estadoSeg"><option value="">Sin dato</option>${opts}</select><small>Pasa a CONDICION al exportar el cuadro.</small></label></div>
         ${progLinea(p)}
+        ${llamadaLinea(p)}
         <div class="hz-acts"><button class="hz-btn" data-progf="cita" data-id="${esc(p.id)}">${ICO.cal}<span>${p.citaProg && p.citaProg.date >= C.today() ? "Cambiar cita" : "Citar"}</span></button><button class="hz-btn" data-progf="visita" data-id="${esc(p.id)}">${ICO.home}<span>${p.visitaProg && p.visitaProg.date >= C.today() ? "Cambiar visita" : "Programar visita"}</span></button></div>
         <div class="hz-acts">${telsOf(p.phone1 + " " + (p.phone2 || "")).map((t) => `<button class="hz-btn" data-tel="${esc(t)}" data-nom="${esc(p.name)}">${ICO.tel}<span>${esc(t)}</span></button>`).join("") || `<span class="hz-sub">Sin teléfono registrado</span>`}${p.address ? `<a class="hz-btn" href="${esc(mapsUrl(p.address))}" target="_blank" rel="noopener">${ICO.pin}<span>Ver en Google Maps</span></a>` : ""}</div>
         ${S.length ? `<p>Hb registradas: ${S.map((h) => C.f1(h.v) + (h.date ? " (" + fmtDate(h.date) + ")" : "")).join(" → ")} g/dL</p>` : ""}

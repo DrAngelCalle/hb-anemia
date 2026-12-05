@@ -805,6 +805,9 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-agn { display: flex; flex-direction: column; min-width: 0; }
 .hz-btn.hz-wa { background: #e3f6e8; color: #128c3f; border-color: #bfe6cb; }
 .hz-botbar { align-items: flex-end; margin: 6px 0 2px; }
+.hz-cadbar { border: 1px solid var(--ok, #bfe6cb); background: var(--ok-soft, #f1fbf4); border-radius: 12px; padding: 8px 12px; margin: 6px 0 10px; }
+.hz-cadbar .btn svg, .hz-cadwa svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; vertical-align: -3px; margin-right: 4px; }
+.hz-cadwa { width: 100%; min-height: 54px; font-size: 17px; background: #128c3f; border-color: #128c3f; color: #fff; }
 .maplink, .hz-addr { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .hz-addr { display: inline-flex; gap: 4px; align-items: flex-start; }
 .hz-addr svg { width: 15px; height: 15px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2; }
@@ -3781,6 +3784,49 @@ const HBFua = (() => {
       if (!silencioso) toast(n ? n + " respuestas nuevas aplicadas" : "No hay respuestas nuevas");
       return n;
     }
+    /* Citar en cadena: abre WhatsApp niño por niño, con el turno ya asignado */
+    function cadena(cola, i) {
+      const cfg = citCfg(), t = C.today();
+      const hechos = cola.filter((c) => c.est === "ok").length, saltados = cola.filter((c) => c.est === "salto").length;
+      if (i >= cola.length) {
+        abrirHoja(`<div class="hz-head"><h2>Cadena terminada</h2></div>
+          <p class="hz-big-tel">${hechos} citado${hechos === 1 ? "" : "s"}</p>
+          <p class="hz-help">${saltados ? saltados + " saltado" + (saltados === 1 ? "" : "s") + ". " : ""}Las citas quedaron en la Agenda. Cuando las mamás respondan, márquelas como «Confirmó» o «Reprogramar».</p>
+          <div class="actions"><button class="btn primary" id="cad-ag">Ver la Agenda</button><button class="btn" id="cad-mas">Citar más</button><button class="btn" id="m-no">Cerrar</button></div>`, () => {
+          $("m-no").onclick = closeModal; $("cad-ag").onclick = () => citador("agenda"); $("cad-mas").onclick = () => citador("citar");
+        });
+        return;
+      }
+      const c = cola[i], p = Store.list().find((x) => x.id === c.id);
+      if (!p) { c.est = "salto"; cadena(cola, i + 1); return; }
+      const [date, hora] = c.slot.split("|"), tel = telOf(p.phone1), ant = i > 0 ? cola[i - 1] : null;
+      const antP = ant && ant.est === "ok" ? Store.list().find((x) => x.id === ant.id) : null;
+      abrirHoja(`<div class="hz-head"><h2>Citar en cadena</h2>
+          <div class="hz-prog"><span>${i + 1} de ${cola.length}</span><span class="hz-bar"><i style="width:${Math.round(i / cola.length * 100)}%"></i></span><span>${hechos} citados</span></div></div>
+        ${antP ? `<p class="hz-help">✓ ${esc(HBFua.splitName(antP.name).nombres || antP.name)} quedó citado. <button class="hz-name" id="cad-undo" style="font-size:13.5px">No se envió, deshacer</button></p>` : ""}
+        <article class="hz-pc hz-ok">
+          <div class="hz-pc-top"><b style="font-size:17px">${esc(p.name)}</b></div>
+          <p class="hz-why">Para ${esc(c.motivo)}</p>
+          <p class="hz-st">${esc(largo(date))} · ${esc(horaTxt12(hora))}</p>
+          <p class="hz-meta">WhatsApp ${esc(tel)}${p.mother ? " · " + esc(p.mother) : ""}</p>
+        </article>
+        <button class="btn primary hz-cadwa" id="cad-wa">${ICO.wa} Abrir WhatsApp y citar</button>
+        <div class="actions" style="margin-top:10px"><button class="btn" id="cad-skip">Saltar este niño</button><button class="btn" id="cad-fin">Terminar</button></div>
+        <p class="hz-help">Al pulsar el botón verde, la cita queda anotada y se abre WhatsApp. Envíe el mensaje y vuelva a esta app: el siguiente niño ya estará listo.</p>`, () => {
+        $("cad-wa").onclick = () => {
+          const a = document.createElement("a"); a.href = "https://wa.me/" + (tel.length === 9 ? "51" + tel : tel) + "?text=" + encodeURIComponent(mensaje(p, date, hora, c.motivo, cfg)); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
+          c.prev = p.citaProg || null; p.citaProg = { date, hora, motivo: c.motivo, at: t, via: "whatsapp" }; Store.save(p); c.est = "ok";
+          planMemo = null; pendMemo = null; infoMemo = null;
+          setTimeout(() => cadena(cola, i + 1), 700);
+        };
+        $("cad-skip").onclick = () => { c.est = "salto"; cadena(cola, i + 1); };
+        $("cad-fin").onclick = () => { cola.slice(i).forEach((x) => { if (!x.est) x.est = "salto"; }); cadena(cola, cola.length); };
+        if ($("cad-undo")) $("cad-undo").onclick = () => {
+          if (antP) { if (ant.prev) antP.citaProg = ant.prev; else delete antP.citaProg; Store.save(antP); }
+          ant.est = ""; planMemo = null; pendMemo = null; infoMemo = null; toast("Cita deshecha"); cadena(cola, i - 1);
+        };
+      });
+    }
     let citTab = "citar";
     let botSyncAt = 0;
     function citador(tab) {
@@ -3807,6 +3853,7 @@ const HBFua = (() => {
           const prop = cand.map((x, i) => Object.assign({}, x, { slot: libres[i] || null }));
           const conTel = prop.filter((x) => x.slot && telOf(x.p.phone1)).length;
           cb.innerHTML = (libres.length ? `<p class="hz-help">${libres.length} turnos libres en las próximas ${cfg.semanas} semanas. Primero los más urgentes.</p>` : `<p class="hz-empty">No quedan turnos libres. Amplíe el horario en «Horario».</p>`) +
+            (conTel ? `<div class="hz-cadbar"><div class="hz-row hz-botbar"><label class="field" style="flex:0 0 110px"><span>Cuántos</span><select id="cad-n">${[5, 10, 15, 20, 30].filter((n, i) => i === 0 || n <= conTel).map((n) => `<option value="${n}" ${n === 10 ? "selected" : ""}>${Math.min(n, conTel)}</option>`).join("")}</select></label><button class="btn primary" id="cad-go">${ICO.wa} Citar en cadena</button></div><p class="hz-help">La app le abre WhatsApp con el mensaje listo, niño por niño. Usted pulsa enviar, vuelve a la app y ya está el siguiente.</p></div>` : "") +
             (botCfg() && conTel ? `<div class="hz-row hz-botbar"><label class="field" style="flex:0 0 120px"><span>Cuántos</span><select id="ct-n">${[5, 10, 20, 30].filter((n) => n <= Math.max(5, conTel)).map((n) => `<option ${n === 10 ? "selected" : ""}>${Math.min(n, conTel)}</option>`).join("")}</select></label><button class="btn primary" id="ct-all">Enviar por el bot a los primeros</button></div><p class="hz-help">El bot envía la plantilla aprobada y responde solo a «SÍ» o «otro día». Las respuestas llegan a la Agenda.</p>` : "") +
             (prop.length ? prop.slice(0, 60).map((x) => { const p = x.p, tel = telOf(p.phone1), sl = x.slot;
               const opts = libres.slice(0, 120).map((l) => `<option value="${l.date}|${l.hora}" ${sl && l.date === sl.date && l.hora === sl.hora ? "selected" : ""}>${esc(diaTxt(l.date) + " · " + l.hora)}</option>`).join("");
@@ -3850,6 +3897,16 @@ const HBFua = (() => {
             planMemo = null; pendMemo = null; infoMemo = null; toast(ok + " citas enviadas por el bot"); citador();
           };
           cb.querySelectorAll("[data-citok]").forEach((b) => b.addEventListener("click", () => guardar(b.dataset.citok, b.dataset.mot, false)));
+          if ($("cad-go")) $("cad-go").onclick = () => {
+            const n = +$("cad-n").value || 10, cola = [];
+            prop.forEach((x) => {
+              if (cola.length >= n || !telOf(x.p.phone1)) return;
+              const sel = cb.querySelector(`[data-slot="${CSS.escape(x.p.id)}"]`);
+              if (sel && sel.value && !cola.some((c) => c.slot === sel.value)) cola.push({ id: x.p.id, motivo: x.motivo, slot: sel.value, est: "" });
+            });
+            if (!cola.length) { toast("No hay niños con teléfono y turno libre."); return; }
+            cadena(cola, 0);
+          };
         } else if (citTab === "agenda") {
           const por = {}; agendados.forEach((p) => (por[p.citaProg.date] = por[p.citaProg.date] || []).push(p));
           const pide = agendados.filter((p) => p.citaProg.pideOtro || p.citaProg.fallo);

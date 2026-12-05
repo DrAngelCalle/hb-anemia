@@ -5406,10 +5406,36 @@ const HBFua = (() => {
       $("modal").hidden = false; $("modal").classList.add("as-sheet");
       $("m-no").onclick = closeModal; $("mas-sesiones").focus({ preventScroll: true });
     }
+    // «Registrar»: primero pregunta qué registrar (v2.32)
     function register() {
-      if (route === "paciente" && cur && !cur.example) { ptab = "atenciones"; draftToday(); setRoute("paciente", true); const f = $("e-hb"); if (f && matchMedia("(min-width: 761px)").matches) f.focus({ preventScroll: true }); return; }
-      setRoute("pacientes", true);
-      const qi = document.querySelector("#view [data-q]"); if (qi) { qi.focus(); toast("Busque al paciente o use «Nuevo paciente»."); }
+      const enPac = route === "paciente" && cur && !cur.example;
+      const opt = (id, t, h, pri) => `<button class="btn${pri ? " primary" : ""}" id="${id}">${t}<small>${h}</small></button>`;
+      $("modal-body").innerHTML = `<h2 id="m-title">¿Qué desea registrar?</h2>
+        <div class="tipo-np">
+          ${enPac ? opt("rg-aqui", "Registrar atención", "De " + pname(cur), true) : opt("rg-nuevo", "Nuevo paciente", "Crearlo en HB o importar su ficha", true)}
+          ${opt("rg-aten", enPac ? "Atención de otro paciente" : "Registrar atención", "Busque al paciente por DNI, nombre, historia clínica o teléfono")}
+          ${enPac ? opt("rg-nuevo", "Nuevo paciente", "Crearlo en HB o importar su ficha") : ""}
+        </div>
+        <div class="actions"><button class="btn" id="m-no">Cancelar</button></div>`;
+      $("modal").hidden = false; $("m-no").onclick = closeModal;
+      if (enPac) $("rg-aqui").onclick = () => { closeModal(); atencionAqui(); };
+      $("rg-aten").onclick = () => { closeModal(); buscar(); };
+      $("rg-nuevo").onclick = nuevo;
+      $(enPac ? "rg-aqui" : "rg-nuevo").focus({ preventScroll: true });
+    }
+    function atencionAqui() { ptab = "atenciones"; draftToday(); setRoute("paciente", true); const f = $("e-hb"); if (f && matchMedia("(min-width: 761px)").matches) f.focus({ preventScroll: true }); }
+    function buscar() { setRoute("pacientes", true); const qi = document.querySelector("#view [data-q]"); if (qi) { qi.focus(); toast("Busque al paciente y toque su nombre."); } }
+    function nuevo() {
+      $("modal-body").innerHTML = `<h2 id="m-title">Nuevo paciente</h2>
+        <div class="tipo-np">
+          <button class="btn primary" id="rg-crear">Crear paciente en HB<small>Paciente de anemia o con otro diagnóstico</small></button>
+          <button class="btn" id="rg-imp">Importar paciente<small>Ficha de Anemia CS La Huayrona u otra app (archivo .json)</small></button>
+        </div>
+        <div class="actions"><button class="btn" id="rg-back">Volver</button><button class="btn" id="m-no">Cancelar</button></div>`;
+      $("m-no").onclick = closeModal; $("rg-back").onclick = register;
+      $("rg-crear").onclick = () => { if (route !== "pacientes") setRoute("pacientes", true); newPatient(); };
+      $("rg-imp").onclick = () => { closeModal(); $("imp2").click(); };
+      $("rg-crear").focus({ preventScroll: true });
     }
     const keyOf = (h) => route + "/" + (route === "paciente" ? ptab : "") + "/" + h.textContent.replace(/\(\d+\)/g, "").replace(/\s+/g, " ").trim();
     function sections() {

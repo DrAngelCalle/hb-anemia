@@ -2817,7 +2817,7 @@ const HBFua = (() => {
       plan.items.forEach((x) => { const p = x.kind === "new" ? x.done : x.kind === "old" ? x.match : null; if (!p || !x.src.motherId) return;
         const m = idMap[x.src.motherId]; if (x.kind === "new") p.motherId = m || ""; else if (!p.motherId && m && m !== p.id) p.motherId = m; });
       touched.forEach((p) => save(p));
-      return touched.length;
+      return touched;
     }
     function status() {
       if (st.mode === "pending") return { tone: "busy", text: "Conectando con el almacenamiento…" };
@@ -5013,8 +5013,10 @@ const HBFua = (() => {
       if (!plan.nuevos && !plan.existentes) { toast("El archivo no tiene pacientes para agregar."); return; }
       const nada = !plan.nuevos && !plan.evSuma && !plan.conDatos;
       const pl = (n, a, b) => n + " " + (n === 1 ? a : b);
-      $("modal-body").innerHTML = `<h2 id="m-title">Agregar pacientes de otra app</h2>
-        <p class="muted">Archivo: ${esc(f.name)}${j && j.app ? " · app " + esc(j.app) : ""}</p>
+      const uno = plan.nuevos + plan.existentes === 1, quien = uno ? (plan.items.find((x) => x.kind !== "dup") || {}).src : null;
+      $("modal-body").innerHTML = `<h2 id="m-title">${uno ? "Agregar la ficha de un paciente" : "Agregar pacientes de otra app"}</h2>
+        ${uno && quien ? `<p><b>${esc(quien.name || "Paciente sin nombre")}</b>${quien.dni ? " · DNI " + esc(quien.dni) : ""}${quien.dob ? " · nac. " + esc(fmtDate(quien.dob)) : ""}</p>` : ""}
+        <p class="muted">Archivo: ${esc(f.name)}${j && (j.appName || j.app) ? " · " + esc(j.appName || "app " + j.app) : ""}</p>
         <ul class="merge-sum">
           <li><b class="num">${plan.nuevos}</b> ${plan.nuevos === 1 ? "paciente nuevo" : "pacientes nuevos"}: se agregan con todas sus atenciones (${pl(plan.evNuevos, "atención", "atenciones")}).</li>
           <li><b class="num">${plan.existentes}</b> ${plan.existentes === 1 ? "paciente ya existía" : "pacientes ya existían"} (mismo DNI, historia clínica o nombre y fecha de nacimiento): se ${plan.evSuma === 1 ? "suma" : "suman"} ${pl(plan.evSuma, "atención que faltaba", "atenciones que faltaban")}${plan.conDatos ? " y se completan los datos vacíos de " + pl(plan.conDatos, "paciente", "pacientes") : ""}.${plan.sinCambios ? " " + pl(plan.sinCambios, "queda", "quedan") + " sin cambios." : ""}</li>
@@ -5029,8 +5031,12 @@ const HBFua = (() => {
         $("mg-ok").disabled = true;
         // copia del estado actual antes de agregar (como en «Restaurar respaldo»)
         try { await Store.photoPut("respaldo", "previo", JSON.stringify(await backupData("completo"))); Store.setMeta("preRestore", C.today()); } catch (err) { closeModal(); toast("No se pudo guardar una copia del estado actual; no se agregó nada."); return; }
-        Store.mergeApply(plan); closeModal(); render(false);
-        toast(pl(plan.nuevos, "paciente nuevo agregado", "pacientes nuevos agregados") + " · " + pl(plan.evSuma, "atención sumada", "atenciones sumadas") + " a pacientes que ya existían.");
+        const hechos = Store.mergeApply(plan); closeModal();
+        // una sola ficha: se abre para seguir atendiendo y editando como cualquier paciente de esta app
+        if (hechos.length === 1 && plan.nuevos + plan.existentes === 1) { openPatient(hechos[0].id, "ficha"); }
+        else render(false);
+        toast(plan.nuevos + plan.existentes === 1 ? (plan.nuevos ? "Paciente agregado: ya es un paciente de esta app." : "Paciente actualizado: se sumaron " + pl(plan.evSuma, "atención", "atenciones") + ".")
+          : pl(plan.nuevos, "paciente nuevo agregado", "pacientes nuevos agregados") + " · " + pl(plan.evSuma, "atención sumada", "atenciones sumadas") + " a pacientes que ya existían.");
       };
     };
     rd.readAsText(f);

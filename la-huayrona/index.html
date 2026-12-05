@@ -4266,6 +4266,15 @@ const HBFua = (() => {
       const bytes = new TextEncoder().encode(JSON.stringify(j));
       entregar("pacientes_" + C.prof().id + "_" + C.today() + ".json", bytes, "application/json", "Pacientes de " + C.prof().name, ps.length + " pacientes con sus atenciones. En la otra app use Más › Agregar pacientes de otra app");
     }
+    /* ---------- Exportar la ficha de un paciente para agregarla en una app HB ---------- */
+    function exportarFicha(p) {
+      if (!p || p.example) return;
+      const j = { tipo: "ficha", app: C.prof().id, appName: C.prof().name, fecha: C.today(), patients: [JSON.parse(JSON.stringify(p))] };
+      const nom = String(p.name || "paciente").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "paciente";
+      const n = (p.events || []).length;
+      entregar("ficha_" + nom + "_" + C.today() + ".json", new TextEncoder().encode(JSON.stringify(j)), "application/json", "Ficha de " + (p.name || "paciente"),
+        "Ficha con " + n + (n === 1 ? " atención" : " atenciones") + ". En la app HB use Más › Agregar pacientes de otra app y elija este archivo");
+    }
     const nmKey = (s) => H(s).replace(/[^A-Z ]/g, "").split(" ").filter(Boolean).sort().join(" ");
     function matchPac(r, list, ids) {
       return (r.id && ids.get(r.id)) || (r.dni && /^\d{8}$/.test(r.dni) && list.find((p) => p.dni === r.dni))
@@ -4325,7 +4334,7 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, exportarFicha, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -5024,6 +5033,7 @@ const HBFua = (() => {
     <div class="actions">
       <button class="btn primary" data-act="ptab" data-to="atenciones">Registrar atención →</button>
       ${isOtro(p) ? "" : `<button class="btn" data-act="ptab" data-to="evaluacion">Ver evaluación</button>`}
+      ${p.example ? "" : `<button class="btn" data-act="ficha-exp">Exportar ficha (para HB)</button>`}
       ${p.example ? "" : `<button class="btn danger" data-act="del-patient">Eliminar paciente</button>`}
     </div>`;
   }
@@ -6615,6 +6625,7 @@ const HBFua = (() => {
     else if (a === "qf-clear") { qF = {}; render(false); }
     else if (a === "cuadro-cit") Cuadro.citador();
     else if (a === "pac-exp") Cuadro.exportarPacientes();
+    else if (a === "ficha-exp") Cuadro.exportarFicha(cur);
     else if (a === "pac-add") Cuadro.pickUnir();
     else if (a === "cuadro-exp") Cuadro.exportar();
     else if (a === "cuadro-seg") Cuadro.listModal();

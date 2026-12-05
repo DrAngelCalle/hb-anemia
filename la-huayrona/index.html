@@ -804,6 +804,7 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-hora { font-weight: 700; font-variant-numeric: tabular-nums; }
 .hz-agn { display: flex; flex-direction: column; min-width: 0; }
 .hz-btn.hz-wa { background: #e3f6e8; color: #128c3f; border-color: #bfe6cb; }
+.hz-botbar { align-items: flex-end; margin: 6px 0 2px; }
 .maplink, .hz-addr { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .hz-addr { display: inline-flex; gap: 4px; align-items: flex-start; }
 .hz-addr svg { width: 15px; height: 15px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2; }
@@ -3667,7 +3668,7 @@ const HBFua = (() => {
     const diaTxt = (d) => { const dt = new Date(d + "T12:00:00"); return ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"][dt.getDay()] + " " + fmtDate(d); };
     function progLinea(p) {
       const t = C.today(), out = [];
-      if (p.citaProg && C.parseDate(p.citaProg.date)) { const d = p.citaProg.date, n = C.daysBetween(t, d); out.push(n >= 0 ? `<b>Citado para el ${esc(diaTxt(d))}${p.citaProg.hora ? " a las " + esc(p.citaProg.hora) : ""}</b>${p.citaProg.confirmada ? " · confirmó" : ""}${n === 0 ? " (hoy)" : n === 1 ? " (mañana)" : " (en " + n + " días)"}` : `Citado el ${esc(diaTxt(d))} (pasó hace ${-n} ${n === -1 ? "día" : "días"})`); }
+      if (p.citaProg && C.parseDate(p.citaProg.date)) { const d = p.citaProg.date, n = C.daysBetween(t, d); out.push(n >= 0 ? `<b>Citado para el ${esc(diaTxt(d))}${p.citaProg.hora ? " a las " + esc(p.citaProg.hora) : ""}</b>${p.citaProg.confirmada ? " · confirmó" : ""}${p.citaProg.pideOtro ? " · pide otro día" : ""}${p.citaProg.fallo ? " · el mensaje no llegó" : ""}${n === 0 ? " (hoy)" : n === 1 ? " (mañana)" : " (en " + n + " días)"}` : `Citado el ${esc(diaTxt(d))} (pasó hace ${-n} ${n === -1 ? "día" : "días"})`); }
       if (p.visitaProg && C.parseDate(p.visitaProg.date)) { const d = p.visitaProg.date, n = C.daysBetween(t, d); out.push(n >= 0 ? `<b>Visita programada para el ${esc(diaTxt(d))}</b>${n === 0 ? " (hoy)" : n === 1 ? " (mañana)" : " (en " + n + " días)"}` : `Visita programada el ${esc(diaTxt(d))} (pasó hace ${-n} ${n === -1 ? "día" : "días"})`); }
       return out.length ? `<p class="hz-prog-l">${out.join("<br>")}</p>` : "";
     }
@@ -3745,9 +3746,46 @@ const HBFua = (() => {
         "Por favor, traiga su carné de crecimiento y desarrollo. Responda SÍ para confirmar. Si no puede venir, díganos qué otro día le queda mejor: atendemos los " +
         cfg.dias.map((d) => DIAS_N[d]).join(", ").replace(/, ([^,]*)$/, " y $1") + ".";
     }
+    /* Bot de WhatsApp (opción 2): la app habla con el Worker; el token de Meta nunca está en la app */
+    const botCfg = () => { const b = Store.meta().bot || {}; return b.url && b.key ? b : null; };
+    async function botFetch(path, opt) {
+      const b = botCfg(); if (!b) throw new Error("El bot no está configurado");
+      const r = await fetch(b.url.replace(/\/+$/, "") + path, Object.assign({ headers: { "X-App-Key": b.key, "Content-Type": "application/json" } }, opt || {}));
+      const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || ("Error " + r.status)); return j;
+    }
+    function botVars(p, date, hora, motivo, cfg) { return [cfg.medico, cfg.lugar.replace(/\s*\(.*\)$/, ""), HBFua.splitName(p.name).nombres || p.name, motivo, largo(date), horaTxt12(hora)]; }
+    async function botEnviar(p, date, hora, motivo, cfg) {
+      const tel = telOf(p.phone1); if (!tel) throw new Error("Sin teléfono");
+      await botFetch("/enviar", { method: "POST", body: JSON.stringify({ tel, pid: p.id, fecha: date, hora, nombre: HBFua.splitName(p.name).nombres || "", vars: botVars(p, date, hora, motivo, cfg) }) });
+    }
+    // Trae las respuestas nuevas y las aplica a las citas
+    async function botSync(silencioso) {
+      if (!botCfg()) return 0;
+      const b = Store.meta().bot, j = await botFetch("/respuestas?desde=" + encodeURIComponent(b.ultimo || ""));
+      let n = 0;
+      (j.respuestas || []).forEach((r) => {
+        const p = Store.list().find((x) => x.id === r.pid) || Store.list().find((x) => telsOf(x.phone1 + " " + (x.phone2 || "")).some((t) => r.tel && r.tel.endsWith(t)));
+        if (p && p.citaProg && (!r.fecha || r.fecha === p.citaProg.date)) {
+          const c = p.citaProg;
+          if (r.tipo === "confirma") { c.confirmada = true; delete c.pideOtro; delete c.fallo; }
+          else if (r.tipo === "otro_dia" || r.tipo === "propone_dia") { c.confirmada = false; c.pideOtro = r.texto || "Pide otro día"; }
+          else if (r.tipo === "fallo") c.fallo = r.texto || "No se entregó";
+          else c.ultimoMensaje = r.texto;
+          c.resp = (c.resp || []).concat([{ ts: r.ts, tipo: r.tipo, texto: r.texto }]).slice(-5);
+          Store.save(p); n++;
+        }
+        b.ultimo = r.k;
+      });
+      Store.setMeta("bot", Object.assign({}, b));
+      planMemo = null; pendMemo = null; infoMemo = null;
+      if (!silencioso) toast(n ? n + " respuestas nuevas aplicadas" : "No hay respuestas nuevas");
+      return n;
+    }
     let citTab = "citar";
+    let botSyncAt = 0;
     function citador(tab) {
       if (tab) citTab = tab;
+      if (botCfg() && Date.now() - botSyncAt > 60000) { botSyncAt = Date.now(); botSync(true).then((n) => { if (n) citador(); }).catch(() => {}); }
       const cfg = citCfg(), t = C.today();
       const prox = []; for (let i = 0; i <= cfg.semanas * 7; i++) { const d = C.addDays(t, i); if (cfg.dias.includes(dow(d))) prox.push(d); }
       const agendados = Store.list().filter((p) => !p.example && p.citaProg && p.citaProg.date >= t && cfg.dias.includes(dow(p.citaProg.date)));
@@ -3767,7 +3805,9 @@ const HBFua = (() => {
         if (citTab === "citar") {
           // propuesta: el niño más urgente toma el primer turno libre
           const prop = cand.map((x, i) => Object.assign({}, x, { slot: libres[i] || null }));
+          const conTel = prop.filter((x) => x.slot && telOf(x.p.phone1)).length;
           cb.innerHTML = (libres.length ? `<p class="hz-help">${libres.length} turnos libres en las próximas ${cfg.semanas} semanas. Primero los más urgentes.</p>` : `<p class="hz-empty">No quedan turnos libres. Amplíe el horario en «Horario».</p>`) +
+            (botCfg() && conTel ? `<div class="hz-row hz-botbar"><label class="field" style="flex:0 0 120px"><span>Cuántos</span><select id="ct-n">${[5, 10, 20, 30].filter((n) => n <= Math.max(5, conTel)).map((n) => `<option ${n === 10 ? "selected" : ""}>${Math.min(n, conTel)}</option>`).join("")}</select></label><button class="btn primary" id="ct-all">Enviar por el bot a los primeros</button></div><p class="hz-help">El bot envía la plantilla aprobada y responde solo a «SÍ» o «otro día». Las respuestas llegan a la Agenda.</p>` : "") +
             (prop.length ? prop.slice(0, 60).map((x) => { const p = x.p, tel = telOf(p.phone1), sl = x.slot;
               const opts = libres.slice(0, 120).map((l) => `<option value="${l.date}|${l.hora}" ${sl && l.date === sl.date && l.hora === sl.hora ? "selected" : ""}>${esc(diaTxt(l.date) + " · " + l.hora)}</option>`).join("");
               return `<article class="hz-pc hz-${estadoCita(x.I).cls}">
@@ -3777,7 +3817,8 @@ const HBFua = (() => {
                 ${llamadaLinea(p)}
                 <label class="field" style="margin-top:6px"><span>Turno</span><select data-slot="${esc(p.id)}">${sl ? "" : `<option value="">Sin turno libre</option>`}${opts}</select></label>
                 <div class="hz-acts">
-                  ${tel ? `<button class="hz-btn hz-wa" data-citwa="${esc(p.id)}" data-mot="${esc(x.motivo)}">${ICO.wa}<span>Citar por WhatsApp</span></button><a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar</span></a>` : `<span class="hz-sub">Sin teléfono: cite en la visita o por llamada a otro número</span>`}
+                  ${tel && botCfg() ? `<button class="hz-btn hz-wa" data-citbot="${esc(p.id)}" data-mot="${esc(x.motivo)}">${ICO.wa}<span>Enviar por el bot</span></button>` : ""}
+                  ${tel ? `<button class="hz-btn${botCfg() ? "" : " hz-wa"}" data-citwa="${esc(p.id)}" data-mot="${esc(x.motivo)}">${ICO.wa}<span>${botCfg() ? "Abrir WhatsApp" : "Citar por WhatsApp"}</span></button><a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar</span></a>` : `<span class="hz-sub">Sin teléfono: cite en la visita o por llamada a otro número</span>`}
                   <button class="hz-btn" data-citok="${esc(p.id)}" data-mot="${esc(x.motivo)}">${ICO.cal}<span>Solo agendar</span></button>
                 </div></article>`; }).join("") + (prop.length > 60 ? `<p class="hz-help">y ${prop.length - 60} más: aparecerán al citar a estos.</p>` : "")
             : `<p class="hz-empty">No hay niños por citar ahora.</p>`);
@@ -3791,13 +3832,35 @@ const HBFua = (() => {
             toast("Citado para el " + diaTxt(date) + " a las " + hora); setTimeout(() => citador(), wa ? 600 : 0);
           };
           cb.querySelectorAll("[data-citwa]").forEach((b) => b.addEventListener("click", () => guardar(b.dataset.citwa, b.dataset.mot, true)));
+          const viaBot = async (id, mot, btn) => {
+            const p = Store.list().find((x) => x.id === id), sel = cb.querySelector(`[data-slot="${CSS.escape(id)}"]`);
+            if (!p || !sel || !sel.value) { toast("Elija un turno."); return false; }
+            const [date, hora] = sel.value.split("|");
+            if (btn) { btn.disabled = true; btn.textContent = "Enviando…"; }
+            try { await botEnviar(p, date, hora, mot, cfg); p.citaProg = { date, hora, motivo: mot, at: t, via: "bot" }; Store.save(p); return true; }
+            catch (e) { toast("No se envió a " + (HBFua.splitName(p.name).nombres || p.name) + ": " + e.message); if (btn) { btn.disabled = false; btn.textContent = "Enviar por el bot"; } return false; }
+          };
+          cb.querySelectorAll("[data-citbot]").forEach((b) => b.addEventListener("click", async () => { if (await viaBot(b.dataset.citbot, b.dataset.mot, b)) { planMemo = null; pendMemo = null; infoMemo = null; toast("Cita enviada por el bot"); citador(); } }));
+          const todo = $("ct-all");
+          if (todo) todo.onclick = async () => {
+            const n = +($("ct-n").value || 0); const L = Array.from(cb.querySelectorAll("[data-citbot]")).slice(0, n);
+            if (!L.length) return;
+            todo.disabled = true; let ok = 0;
+            for (const b of L) { todo.textContent = "Enviando " + (ok + 1) + " de " + L.length + "…"; if (await viaBot(b.dataset.citbot, b.dataset.mot, null)) ok++; }
+            planMemo = null; pendMemo = null; infoMemo = null; toast(ok + " citas enviadas por el bot"); citador();
+          };
           cb.querySelectorAll("[data-citok]").forEach((b) => b.addEventListener("click", () => guardar(b.dataset.citok, b.dataset.mot, false)));
         } else if (citTab === "agenda") {
           const por = {}; agendados.forEach((p) => (por[p.citaProg.date] = por[p.citaProg.date] || []).push(p));
+          const pide = agendados.filter((p) => p.citaProg.pideOtro || p.citaProg.fallo);
           const dias = Object.keys(por).sort();
-          cb.innerHTML = dias.length ? dias.map((d) => { const L = por[d].sort((a, b) => ((a.citaProg.hora || "99") < (b.citaProg.hora || "99") ? -1 : 1)), conf = L.filter((p) => p.citaProg.confirmada).length;
-            return `<h3 class="hz-sec">${esc(largo(d))} · ${L.length} ${L.length === 1 ? "niño" : "niños"} · ${conf} confirmaron</h3>` + L.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(p.citaProg.hora || "—")}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="muted">${esc(p.citaProg.motivo || "")}${p.phone1 ? " · " + esc(p.phone1) : ""}</small></span><label class="check"><input type="checkbox" data-conf="${esc(p.id)}" ${p.citaProg.confirmada ? "checked" : ""}> Confirmó</label></div>`).join(""); }).join("")
-            : `<p class="hz-empty">Todavía no hay citas en los días de atención.</p>`;
+          cb.innerHTML = (botCfg() ? `<div class="actions" style="margin:4px 0 8px"><button class="btn" id="ct-sync">Traer respuestas del bot</button></div>` : "") +
+            (pide.length ? `<h3 class="hz-sec" style="color:var(--sev)">Para atender (${pide.length})</h3>` + pide.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(p.citaProg.hora || "—")}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="sev-txt">${esc(p.citaProg.fallo ? "No se entregó el mensaje: " + p.citaProg.fallo : "Pide otro día: «" + p.citaProg.pideOtro + "»")}</small></span><button class="hz-btn" data-reprog="${esc(p.id)}">Reprogramar</button></div>`).join("") : "") +
+            (dias.length ? dias.map((d) => { const L = por[d].sort((a, b) => ((a.citaProg.hora || "99") < (b.citaProg.hora || "99") ? -1 : 1)), conf = L.filter((p) => p.citaProg.confirmada).length;
+            return `<h3 class="hz-sec">${esc(largo(d))} · ${L.length} ${L.length === 1 ? "niño" : "niños"} · ${conf} confirmaron</h3>` + L.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(p.citaProg.hora || "—")}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="muted">${esc(p.citaProg.motivo || "")}${p.phone1 ? " · " + esc(p.phone1) : ""}</small></span><label class="check"><input type="checkbox" data-conf="${esc(p.id)}" ${p.citaProg.confirmada ? "checked" : ""}> Confirmó${p.citaProg.via === "bot" ? " (bot)" : ""}</label></div>`).join(""); }).join("")
+            : `<p class="hz-empty">Todavía no hay citas en los días de atención.</p>`);
+          if ($("ct-sync")) $("ct-sync").onclick = async () => { try { await botSync(false); citador("agenda"); } catch (e) { toast("No se pudo conectar con el bot: " + e.message); } };
+          cb.querySelectorAll("[data-reprog]").forEach((b) => b.addEventListener("click", () => progDialog(b.dataset.reprog, "cita", () => citador("agenda"))));
           cb.querySelectorAll("[data-conf]").forEach((c) => c.addEventListener("change", () => { const p = Store.list().find((x) => x.id === c.dataset.conf); if (!p || !p.citaProg) return; p.citaProg.confirmada = c.checked; Store.save(p); }));
         } else {
           const dd = [[1, "Lun"], [2, "Mar"], [3, "Mié"], [4, "Jue"], [5, "Vie"], [6, "Sáb"]];
@@ -3812,7 +3875,24 @@ const HBFua = (() => {
               <label class="field"><span>Lugar</span><input id="cf-lug" value="${esc(cfg.lugar)}"></label>
             </div>
             <p class="hz-help">Próximos días de atención: ${esc(prox.map((d) => diaTxt(d)).join(" · ") || "ninguno")}.</p>
-            <div class="actions"><button class="btn primary" id="cf-ok">Guardar horario</button></div>`;
+            <div class="actions"><button class="btn primary" id="cf-ok">Guardar horario</button></div>
+            <h3 class="hz-sec">Bot de WhatsApp (opcional)</h3>
+            <p class="hz-help">Si ya tiene el bot instalado (Cloudflare + WhatsApp Business de Meta), pegue aquí su dirección y la clave de la app. Sin esto, el asistente abre WhatsApp para que usted envíe cada mensaje.</p>
+            <div class="hz-fgrid">
+              <label class="field"><span>Dirección del bot</span><input id="bt-url" inputmode="url" placeholder="https://citas-huayrona.SU-CUENTA.workers.dev" value="${esc((Store.meta().bot || {}).url || "")}"></label>
+              <label class="field"><span>Clave de la app (APP_KEY)</span><input id="bt-key" type="password" autocomplete="off" value="${esc((Store.meta().bot || {}).key || "")}"></label>
+            </div>
+            <p class="hz-help" id="bt-msg">${botCfg() ? "Bot configurado." : "Bot no configurado."}</p>
+            <div class="actions"><button class="btn" id="bt-ok">Guardar y probar el bot</button>${botCfg() ? `<button class="btn" id="bt-del">Quitar el bot</button>` : ""}</div>`;
+          $("bt-ok").onclick = async () => {
+            const url = $("bt-url").value.trim(), key = $("bt-key").value.trim();
+            if (!/^https:\/\//.test(url) || key.length < 12) { $("bt-msg").textContent = "Escriba la dirección (https://…) y una clave de al menos 12 caracteres."; return; }
+            Store.setMeta("bot", Object.assign({}, Store.meta().bot || {}, { url, key }));
+            $("bt-msg").textContent = "Probando…";
+            try { const e = await botFetch("/estado"); $("bt-msg").textContent = e.numero && e.token && e.kv ? "Conectado. Plantilla: " + e.plantilla + "." : "Conectado, pero faltan secretos en el Worker: " + [!e.token && "WA_TOKEN", !e.numero && "PHONE_ID", !e.kv && "espacio KV CITAS"].filter(Boolean).join(", ") + "."; }
+            catch (e) { $("bt-msg").textContent = "No se pudo conectar: " + e.message; }
+          };
+          if ($("bt-del")) $("bt-del").onclick = () => { Store.setMeta("bot", {}); toast("Bot quitado"); citador("ajustes"); };
           $("cf-ok").onclick = () => {
             const dias = Array.from(cb.querySelectorAll("[data-dd]")).filter((c) => c.checked).map((c) => +c.dataset.dd);
             const desde = $("cf-desde").value, hasta = $("cf-hasta").value;
@@ -4188,7 +4268,7 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }

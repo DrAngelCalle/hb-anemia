@@ -805,6 +805,24 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-agn { display: flex; flex-direction: column; min-width: 0; }
 .hz-btn.hz-wa { background: #e3f6e8; color: #128c3f; border-color: #bfe6cb; }
 .hz-botbar { align-items: flex-end; margin: 6px 0 2px; }
+.hz-agbtn { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; width: max-content; }
+.hz-agbtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
+.hz-tab b svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.hz-agday { font-weight: 700; margin: 10px 0 4px; }
+.hz-msg { white-space: pre-wrap; padding: 12px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--line); font-size: 15px; line-height: 1.45; user-select: text; }
+.hz-slots { display: flex; flex-wrap: wrap; gap: 6px; }
+.hz-slot { min-width: 64px; padding: 9px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
+.hz-slot[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.hz-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 8px 0; text-align: center; }
+.hz-cal > span { font-size: 12px; font-weight: 700; color: var(--muted); }
+.hz-cd { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; min-height: 52px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+.hz-cd b { font-size: 15px; } .hz-cd small { font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.hz-cd.hz-off { background: transparent; border-style: dashed; opacity: .6; }
+.hz-cd.hz-some, .hz-lg.hz-some { background: var(--accent-soft); border-color: var(--accent); } .hz-cd.hz-some small { color: var(--accent); }
+.hz-cd.hz-full, .hz-lg.hz-full { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); } .hz-cd.hz-full small { color: var(--accent-ink); }
+.hz-cd.hz-fer, .hz-lg.hz-fer { background: var(--sev-soft); border-color: var(--sev); } .hz-cd.hz-fer small { color: var(--sev); }
+.hz-cd.hz-hoy { outline: 2px solid var(--ink); outline-offset: 1px; } .hz-cd.hz-past { opacity: .5; }
+.hz-lg { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); vertical-align: -1px; }
 .hz-cadbar { border: 1px solid var(--ok, #bfe6cb); background: var(--ok-soft, #f1fbf4); border-radius: 12px; padding: 8px 12px; margin: 6px 0 10px; }
 .hz-cadbar .btn svg, .hz-cadwa svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; vertical-align: -3px; margin-right: 4px; }
 .hz-cadwa { width: 100%; min-height: 54px; font-size: 17px; background: #128c3f; border-color: #128c3f; color: #fff; }
@@ -3675,7 +3693,8 @@ const HBFua = (() => {
       if (p.visitaProg && C.parseDate(p.visitaProg.date)) { const d = p.visitaProg.date, n = C.daysBetween(t, d); out.push(n >= 0 ? `<b>Visita programada para el ${esc(diaTxt(d))}</b>${n === 0 ? " (hoy)" : n === 1 ? " (mañana)" : " (en " + n + " días)"}` : `Visita programada el ${esc(diaTxt(d))} (pasó hace ${-n} ${n === -1 ? "día" : "días"})`); }
       return out.length ? `<p class="hz-prog-l">${out.join("<br>")}</p>` : "";
     }
-    function progDialog(id, tipo, volver) {
+    function progDialog(id, tipo, volver, libre) {
+      if (tipo === "cita" && !libre) { agendar(id, volver); return; }
       const p = Store.list().find((x) => x.id === id); if (!p) return;
       const f = tipo === "cita" ? "citaProg" : "visitaProg", cur = p[f] || {}, t = C.today();
       const def = cur.date && cur.date >= t ? cur.date : C.addDays(t, 1);
@@ -3715,16 +3734,33 @@ const HBFua = (() => {
     const horaTxt12 = (h) => { const m = toMin(h); if (m == null) return h || ""; const H = Math.floor(m / 60), M = m % 60; return (H % 12 || 12) + ":" + String(M).padStart(2, "0") + (H < 12 ? " a. m." : " p. m."); };
     function citCfg() {
       const c = Store.meta().citador || {};
-      return { dias: c.dias || [1, 3, 5], desde: c.desde || "08:00", hasta: c.hasta || "12:00", cada: +c.cada || 20, medico: c.medico || "Dr. Ángel Calle", lugar: c.lugar || "CS La Huayrona (consultorio de anemia)", semanas: +c.semanas || 2 };
+      return { dias: c.dias || [1, 3, 5], desde: c.desde || "08:00", hasta: c.hasta || "12:00", cada: +c.cada || 20, medico: c.medico || "Dr. Ángel Calle", lugar: (c.lugar || "CS La Huayrona").replace(/\s*\(.*\)$/, ""), semanas: +c.semanas || 2, consultorio: c.consultorio || "consultorio de nutrición", noLab: Array.isArray(c.noLab) ? c.noLab : [] };
     }
+    // Feriados nacionales del Perú (Ley 31788 y normas vigentes) + Jueves y Viernes Santo
+    const FER_FIJOS = { "01-01": "Año Nuevo", "05-01": "Día del Trabajo", "06-07": "Batalla de Arica y Día de la Bandera", "06-29": "San Pedro y San Pablo", "07-23": "Día de la Fuerza Aérea", "07-28": "Fiestas Patrias", "07-29": "Fiestas Patrias", "08-06": "Batalla de Junín", "08-30": "Santa Rosa de Lima", "10-08": "Combate de Angamos", "11-01": "Todos los Santos", "12-08": "Inmaculada Concepción", "12-09": "Batalla de Ayacucho", "12-25": "Navidad" };
+    function pascua(y) {
+      const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+      return y + "-" + String(mes).padStart(2, "0") + "-" + String(dia).padStart(2, "0");
+    }
+    // Devuelve el motivo si ese día no se atiende por feriado o día no laborable; "" si es laborable
+    function feriado(d, cfg) {
+      if (!d) return "";
+      const f = FER_FIJOS[d.slice(5)]; if (f) return f;
+      const ps = pascua(+d.slice(0, 4)); if (d === C.addDays(ps, -3)) return "Jueves Santo"; if (d === C.addDays(ps, -2)) return "Viernes Santo";
+      const x = ((cfg || citCfg()).noLab || []).find((n) => n.date === d); return x ? (x.motivo || "Día no laborable") : "";
+    }
+    const atiende = (d, cfg) => cfg.dias.includes(dow(d)) && !feriado(d, cfg);
+    function horasDia(cfg) { const a = toMin(cfg.desde), b = toMin(cfg.hasta), out = []; for (let m = a; m + cfg.cada <= b; m += cfg.cada) out.push(hm(m)); return out; }
     // Turnos libres de los próximos días de atención
     function turnos(cfg) {
       const t = C.today(), out = [], ocupado = new Set();
       Store.list().forEach((p) => { const c = p.citaProg; if (c && c.date >= t && c.hora) ocupado.add(c.date + " " + c.hora); });
-      const a = toMin(cfg.desde), b = toMin(cfg.hasta);
+      const hs = horasDia(cfg);
       for (let i = 1; i <= cfg.semanas * 7; i++) {
-        const d = C.addDays(t, i); if (!cfg.dias.includes(dow(d))) continue;
-        for (let m = a; m + cfg.cada <= b; m += cfg.cada) { const h = hm(m); if (!ocupado.has(d + " " + h)) out.push({ date: d, hora: h }); }
+        const d = C.addDays(t, i); if (!atiende(d, cfg)) continue;
+        hs.forEach((h) => { if (!ocupado.has(d + " " + h)) out.push({ date: d, hora: h }); });
       }
       return out;
     }
@@ -3742,11 +3778,14 @@ const HBFua = (() => {
       })));
       return Array.from(M.values()).sort((a, b) => a.k - b.k);
     }
+    const nomCompleto = (p) => { const n = HBFua.splitName(p.name); return [n.nombres, n.apP, n.apM].filter(Boolean).join(" ") || p.name; };
+    const nomDni = (p) => nomCompleto(p) + (p.dni ? " (DNI " + p.dni + ")" : "");
+    // Mensaje de cita: se envía al programarla
     function mensaje(p, date, hora, motivo, cfg) {
-      const nom = HBFua.splitName(p.name).nombres || p.name;
-      return "Buen día. Le saluda el " + cfg.medico + " del " + cfg.lugar.replace(/\s*\(.*\)$/, "") + ". " +
-        "Su niño(a) " + nom + " tiene cita para " + motivo + " el " + largo(date) + " a las " + horaTxt12(hora) + " en el " + cfg.lugar + ". " +
-        "Por favor, traiga su carné de crecimiento y desarrollo. Responda SÍ para confirmar. Si no puede venir, díganos qué otro día le queda mejor: atendemos los " +
+      return "Buen día. Le saluda el " + cfg.medico + " del " + cfg.lugar + ". " +
+        "Su niño(a) " + nomDni(p) + " ha sido programado(a) para " + motivo + " el " + largo(date) + " a las " + horaTxt12(hora).replace(/\.$/, "") + ". " +
+        "No olvide llevar el DNI y el carné CRED del niño(a). Al ingresar al establecimiento, acuda directo al " + cfg.consultorio + " y pregunte por el " + cfg.medico + ". " +
+        "Responda SÍ para confirmar. Si no puede venir, díganos qué otro día le queda mejor: atendemos los " +
         cfg.dias.map((d) => DIAS_N[d]).join(", ").replace(/, ([^,]*)$/, " y $1") + ".";
     }
     /* Bot de WhatsApp (opción 2): la app habla con el Worker; el token de Meta nunca está en la app */
@@ -3756,7 +3795,7 @@ const HBFua = (() => {
       const r = await fetch(b.url.replace(/\/+$/, "") + path, Object.assign({ headers: { "X-App-Key": b.key, "Content-Type": "application/json" } }, opt || {}));
       const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || ("Error " + r.status)); return j;
     }
-    function botVars(p, date, hora, motivo, cfg) { return [cfg.medico, cfg.lugar.replace(/\s*\(.*\)$/, ""), HBFua.splitName(p.name).nombres || p.name, motivo, largo(date), horaTxt12(hora)]; }
+    function botVars(p, date, hora, motivo, cfg) { return [cfg.medico, cfg.lugar, nomDni(p), motivo, largo(date), horaTxt12(hora)]; }
     async function botEnviar(p, date, hora, motivo, cfg) {
       const tel = telOf(p.phone1); if (!tel) throw new Error("Sin teléfono");
       await botFetch("/enviar", { method: "POST", body: JSON.stringify({ tel, pid: p.id, fecha: date, hora, nombre: HBFua.splitName(p.name).nombres || "", vars: botVars(p, date, hora, motivo, cfg) }) });
@@ -3827,13 +3866,137 @@ const HBFua = (() => {
         };
       });
     }
+    /* ---- Agendar una cita en un turno libre (desde la búsqueda, la ficha o el plan) ---- */
+    const abrirWa = (p, date, hora, motivo, cfg) => { const tel = telOf(p.phone1); if (!tel) return false; const a = document.createElement("a"); a.href = "https://wa.me/" + (tel.length === 9 ? "51" + tel : tel) + "?text=" + encodeURIComponent(mensaje(p, date, hora, motivo, cfg)); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); return true; };
+    function motivoDe(p) {
+      const c = candidatos().find((x) => x.p.id === p.id); if (c) return c.motivo;
+      const x = infoMapa().M.get(p.id), I = x && x.I;
+      if (I && I.n) return I.n >= 6 ? "su control de hemoglobina de fin de tratamiento" : "la entrega de su suplemento de hierro (SF" + (I.n + 1) + ")";
+      return "su control de anemia";
+    }
+    function citarEn(p, date, hora, motivo, wa, via) {
+      const cfg = citCfg();
+      if (wa) abrirWa(p, date, hora, motivo, cfg);
+      p.citaProg = { date, hora, motivo, at: C.today(), via: via || (wa ? "whatsapp" : "agenda") }; Store.save(p);
+      planMemo = null; pendMemo = null; infoMemo = null;
+      toast("Citado para el " + largo(date) + " a las " + horaTxt12(hora));
+    }
+    // Tras programar la cita: muestra el mensaje para enviarlo por WhatsApp o copiarlo
+    function avisoCita(p, volver) {
+      const cfg = citCfg(), c = p.citaProg; if (!c) { volver ? volver() : closeModal(); return; }
+      const txt = mensaje(p, c.date, c.hora, c.motivo, cfg), tel = telOf(p.phone1);
+      abrirHoja(`<div class="hz-head"><h2>Cita programada</h2></div>
+        <p class="hz-prog-l"><b>${esc(nomDni(p))}</b><br>${esc(largo(c.date))} a las ${esc(horaTxt12(c.hora))}</p>
+        <p class="hz-help">Mensaje para la mamá o el apoderado:</p>
+        <div class="hz-msg" id="av-txt">${esc(txt)}</div>
+        <div class="actions">${tel ? `<button class="btn primary" id="av-wa">${ICO.wa} Enviar por WhatsApp</button>` : ""}<button class="btn" id="av-cp">Copiar mensaje</button><button class="btn" id="av-ok">Listo</button></div>
+        ${tel ? "" : `<p class="hz-help">No tiene teléfono en la ficha: copie el mensaje o entrégueselo por escrito.</p>`}`, () => {
+        if ($("av-wa")) $("av-wa").onclick = () => { abrirWa(p, c.date, c.hora, c.motivo, cfg); c.via = "whatsapp"; Store.save(p); };
+        $("av-cp").onclick = async () => { try { await navigator.clipboard.writeText(txt); toast("Mensaje copiado"); } catch (e) { const r = document.createRange(); r.selectNodeContents($("av-txt")); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); toast("Mensaje seleccionado: cópielo"); } };
+        $("av-ok").onclick = () => (volver ? volver() : closeModal());
+      });
+    }
+    function agendar(id, volver) {
+      const p = Store.list().find((x) => x.id === id); if (!p) return;
+      const cfg = citCfg(), t = C.today(), libres = turnos(cfg), tel = telOf(p.phone1), cur = p.citaProg && p.citaProg.date >= t ? p.citaProg : null;
+      const dias = []; libres.forEach((l) => { const g = dias.find((x) => x.d === l.date); g ? g.h.push(l.hora) : dias.push({ d: l.date, h: [l.hora] }); });
+      let sel = null;
+      abrirHoja(`<div class="hz-head"><h2>Agendar cita</h2></div>
+        <p><b>${esc(p.name)}</b><br><span class="hz-meta">${esc([p.dni ? "DNI " + p.dni : "sin DNI", p.hc ? "HC " + p.hc : "", tel ? "Cel. " + tel : "sin teléfono"].filter(Boolean).join(" · "))}</span></p>
+        ${cur ? `<p class="hz-prog-l"><b>Ya tiene cita: ${esc(largo(cur.date))} a las ${esc(horaTxt12(cur.hora || ""))}</b>${feriado(cur.date, cfg) ? ` <span class="sev-txt">(cae en feriado: reprograme)</span>` : ""}</p>` : ""}
+        <label class="field"><span>Motivo</span><input id="ag-m" value="${esc((cur && cur.motivo) || motivoDe(p))}"></label>
+        <h3 class="hz-sec">Elija el turno</h3>
+        ${dias.length ? dias.map((g) => `<p class="hz-agday">${esc(largo(g.d))} <small class="hz-sub">${g.h.length} libres</small></p><div class="hz-slots">${g.h.map((h) => `<button class="hz-slot" data-sl="${g.d}|${h}">${esc(h)}</button>`).join("")}</div>`).join("")
+          : `<p class="hz-empty">No hay turnos libres en las próximas ${cfg.semanas} semanas. Amplíe el horario en el Asistente de citas.</p>`}
+        <p class="hz-help" id="ag-sel">Toque un horario.</p>
+        <div class="actions">${tel ? `<button class="btn primary" id="ag-wa" disabled>${ICO.wa} Agendar y avisar por WhatsApp</button>` : ""}<button class="btn${tel ? "" : " primary"}" id="ag-ok" disabled>Solo agendar</button></div>
+        <div class="actions" style="margin-top:6px">${cur ? `<button class="btn" id="ag-del">Quitar la cita</button>` : ""}<button class="btn" id="ag-otra">Otra fecha fuera del horario</button><button class="btn" id="ag-cal">Ver calendario</button><button class="btn" id="ag-no">${volver ? "Volver" : "Cerrar"}</button></div>`, (body) => {
+        const fin = () => { render(false); volver ? volver() : closeModal(); };
+        body.querySelectorAll("[data-sl]").forEach((b) => b.addEventListener("click", () => {
+          body.querySelectorAll("[data-sl]").forEach((x) => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true");
+          sel = b.dataset.sl.split("|"); $("ag-sel").innerHTML = "Cita: <b>" + esc(largo(sel[0]) + " a las " + horaTxt12(sel[1])) + "</b>";
+          if ($("ag-wa")) $("ag-wa").disabled = false; $("ag-ok").disabled = false;
+        }));
+        const mot = () => $("ag-m").value.trim() || "su control de anemia";
+        if ($("ag-wa")) $("ag-wa").onclick = () => { if (!sel) return; citarEn(p, sel[0], sel[1], mot(), true); setTimeout(fin, 600); };
+        $("ag-ok").onclick = () => { if (!sel) return; citarEn(p, sel[0], sel[1], mot(), false); render(false); avisoCita(p, volver); };
+        if ($("ag-del")) $("ag-del").onclick = () => { delete p.citaProg; Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Cita quitada"); fin(); };
+        $("ag-otra").onclick = () => progDialog(id, "cita", () => agendar(id, volver), true);
+        $("ag-cal").onclick = () => citador("cal");
+        $("ag-no").onclick = () => (volver ? volver() : closeModal());
+      });
+    }
+    /* ---- Calendario del médico: días de atención, feriados y citas ---- */
+    let calMes = "";
+    function calendarioEn(cb) {
+      const cfg = citCfg(), t = C.today(); if (!calMes) calMes = t.slice(0, 7);
+      const [y, m] = calMes.split("-").map(Number), ini = calMes + "-01", nDias = new Date(y, m, 0).getDate(), pad = (dow(ini) + 6) % 7, hs = horasDia(cfg);
+      const citas = {}; Store.list().forEach((p) => { const c = p.citaProg; if (!p.example && c && c.date && c.date.slice(0, 7) === calMes) (citas[c.date] = citas[c.date] || []).push(p); });
+      let celdas = ""; for (let i = 0; i < pad; i++) celdas += `<span></span>`;
+      for (let i = 1; i <= nDias; i++) {
+        const d = calMes + "-" + String(i).padStart(2, "0"), f = feriado(d, cfg), n = (citas[d] || []).length, at = cfg.dias.includes(dow(d));
+        const cls = f ? "hz-fer" : !at ? "hz-off" : n >= hs.length ? "hz-full" : n ? "hz-some" : "";
+        celdas += `<button class="hz-cd ${cls}${d === t ? " hz-hoy" : ""}${d < t ? " hz-past" : ""}" data-cd="${d}"><b>${i}</b><small>${f ? "Feriado" : at ? n + "/" + hs.length : n ? n + " citas" : ""}</small></button>`;
+      }
+      const prevM = new Date(y, m - 2, 1), nextM = new Date(y, m, 1), ym = (dt) => dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0");
+      cb.innerHTML = `<div class="hz-day"><button class="hz-ib" id="cal-p" aria-label="Mes anterior">‹</button><b class="hz-dl" style="justify-content:center">${esc(MESES_N[m - 1].replace(/^./, (c) => c.toUpperCase()) + " " + y)}</b><button class="hz-ib" id="cal-n" aria-label="Mes siguiente">›</button></div>
+        <div class="hz-cal"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span>${celdas}</div>
+        <p class="hz-help"><span class="hz-lg hz-some"></span> con citas (citados / turnos) · <span class="hz-lg hz-full"></span> lleno · <span class="hz-lg hz-fer"></span> feriado o no laborable · gris: no atiende. Toque un día para ver los turnos.</p>
+        <div id="cal-dia"></div>`;
+      $("cal-p").onclick = () => { calMes = ym(prevM); citador("cal"); };
+      $("cal-n").onclick = () => { calMes = ym(nextM); citador("cal"); };
+      cb.querySelectorAll("[data-cd]").forEach((b) => b.addEventListener("click", () => diaEn($("cal-dia"), b.dataset.cd, true)));
+      const sel = Object.keys(citas).filter((d) => d >= t).sort()[0] || (calMes === t.slice(0, 7) ? t : null);
+      if (sel) diaEn($("cal-dia"), sel);
+    }
+    function diaEn(box, d, mover) {
+      const cfg = citCfg(), t = C.today(), f = feriado(d, cfg), at = cfg.dias.includes(dow(d));
+      const L = Store.list().filter((p) => !p.example && p.citaProg && p.citaProg.date === d);
+      const porH = {}; L.forEach((p) => (porH[p.citaProg.hora || "—"] = porH[p.citaProg.hora || "—"] || []).push(p));
+      const hs = at && !f ? horasDia(cfg) : []; Object.keys(porH).forEach((h) => { if (!hs.includes(h)) hs.push(h); }); hs.sort();
+      box.innerHTML = `<h3 class="hz-sec">${esc(largo(d))}${f ? ` · <span class="sev-txt">${esc(f)}: no se atiende</span>` : !at ? " · no es día de atención" : ` · ${L.length} de ${horasDia(cfg).length} turnos ocupados`}</h3>` +
+        (hs.length ? hs.map((h) => { const ps = porH[h] || [];
+          return ps.length ? ps.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(h)}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="muted">${esc([p.dni ? "DNI " + p.dni : "", p.citaProg.motivo || "", p.citaProg.confirmada ? "confirmó" : ""].filter(Boolean).join(" · "))}</small>${f ? `<small class="sev-txt">Cae en feriado: reprograme</small>` : ""}</span><button class="hz-btn" data-ag="${esc(p.id)}">Cambiar</button></div>`).join("")
+            : `<div class="hz-agrow"><span class="hz-hora">${esc(h)}</span><span class="hz-agn hz-sub">Libre</span>${d > t ? `<button class="hz-btn" data-libre="${d}|${h}">Agendar aquí</button>` : ""}</div>`; }).join("")
+          : `<p class="hz-empty">Sin turnos este día.</p>`);
+      box.querySelectorAll("[data-act='open']").forEach((b) => b.addEventListener("click", () => closeModal()));
+      box.querySelectorAll("[data-ag]").forEach((b) => b.addEventListener("click", () => agendar(b.dataset.ag, () => citador("cal"))));
+      box.querySelectorAll("[data-libre]").forEach((b) => b.addEventListener("click", () => { const [dd, hh] = b.dataset.libre.split("|"); elegirPaciente(dd, hh); }));
+      if (mover) box.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+    function elegirPaciente(d, h) {
+      const cfg = citCfg(), t = C.today();
+      const sug = candidatos().slice(0, 8).map((x) => x.p);
+      abrirHoja(`<div class="hz-head"><h2>Agendar ${esc(largo(d))} · ${esc(horaTxt12(h))}</h2>
+          <input class="hz-q" id="ep-q" type="search" placeholder="Buscar por DNI, nombre, HC o teléfono" autocomplete="off"></div>
+        <div id="ep-r"></div><div class="actions" style="margin-top:10px"><button class="btn" id="ep-no">Volver al calendario</button></div>`, (body) => {
+        $("ep-no").onclick = () => citador("cal");
+        const pinta = (L, tit) => {
+          $("ep-r").innerHTML = (tit ? `<p class="hz-help">${esc(tit)}</p>` : "") + (L.length ? L.map((p) => `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><b>${esc(p.name)}</b><small class="muted">${esc([p.dni ? "DNI " + p.dni : "sin DNI", p.phone1 || "", p.citaProg && p.citaProg.date >= t ? "ya citado " + diaTxt(p.citaProg.date) : ""].filter(Boolean).join(" · "))}</small></span><button class="hz-btn" data-ep="${esc(p.id)}">Elegir</button></div>`).join("") : `<p class="hz-empty">Sin resultados.</p>`);
+          $("ep-r").querySelectorAll("[data-ep]").forEach((b) => b.addEventListener("click", () => {
+            const p = Store.list().find((x) => x.id === b.dataset.ep); if (!p) return; const tel = telOf(p.phone1), mot = motivoDe(p);
+            abrirHoja(`<div class="hz-head"><h2>Confirmar cita</h2></div><p><b>${esc(p.name)}</b><br><span class="hz-meta">${esc(p.dni ? "DNI " + p.dni : "sin DNI")}</span></p>
+              <p class="hz-prog-l"><b>${esc(largo(d))} a las ${esc(horaTxt12(h))}</b></p>
+              <label class="field"><span>Motivo</span><input id="cf-m" value="${esc(mot)}"></label>
+              <div class="actions">${tel ? `<button class="btn primary" id="cf-wa">${ICO.wa} Agendar y avisar por WhatsApp</button>` : ""}<button class="btn${tel ? "" : " primary"}" id="cf-solo">Solo agendar</button><button class="btn" id="cf-no">Volver</button></div>`, () => {
+              const m = () => $("cf-m").value.trim() || mot;
+              if ($("cf-wa")) $("cf-wa").onclick = () => { citarEn(p, d, h, m(), true); setTimeout(() => citador("cal"), 600); };
+              $("cf-solo").onclick = () => { citarEn(p, d, h, m(), false); avisoCita(p, () => citador("cal")); };
+              $("cf-no").onclick = () => elegirPaciente(d, h);
+            });
+          }));
+        };
+        pinta(sug, "Sugeridos: los más urgentes sin cita");
+        $("ep-q").oninput = () => { const q = $("ep-q").value.trim(); if (!q) { pinta(sug, "Sugeridos: los más urgentes sin cita"); return; } pinta(Store.list().filter((p) => !p.example && buscaOk(p, q, false)).slice(0, 12), ""); };
+      });
+    }
     let citTab = "citar";
     let botSyncAt = 0;
     function citador(tab) {
       if (tab) citTab = tab;
       if (botCfg() && Date.now() - botSyncAt > 60000) { botSyncAt = Date.now(); botSync(true).then((n) => { if (n) citador(); }).catch(() => {}); }
       const cfg = citCfg(), t = C.today();
-      const prox = []; for (let i = 0; i <= cfg.semanas * 7; i++) { const d = C.addDays(t, i); if (cfg.dias.includes(dow(d))) prox.push(d); }
+      const prox = []; for (let i = 0; i <= cfg.semanas * 7; i++) { const d = C.addDays(t, i); if (atiende(d, cfg)) prox.push(d); }
       const agendados = Store.list().filter((p) => !p.example && p.citaProg && p.citaProg.date >= t && cfg.dias.includes(dow(p.citaProg.date)));
       const cand = candidatos(), libres = turnos(cfg);
       abrirHoja(`<div class="hz-head">
@@ -3842,6 +4005,7 @@ const HBFua = (() => {
           <div class="hz-tabs" role="tablist">
             <button role="tab" class="hz-tab" data-ct="citar" aria-selected="${citTab === "citar"}">Por citar<b>${cand.length}</b></button>
             <button role="tab" class="hz-tab" data-ct="agenda" aria-selected="${citTab === "agenda"}">Agenda<b>${agendados.length}</b></button>
+            <button role="tab" class="hz-tab" data-ct="cal" aria-selected="${citTab === "cal"}">Calendario<b>${ICO.cal}</b></button>
             <button role="tab" class="hz-tab" data-ct="ajustes" aria-selected="${citTab === "ajustes"}">Horario<b>${prox.length}</b></button>
           </div>
         </div><div id="ct-body"></div><div class="actions" style="margin-top:12px"><button class="btn" id="m-no">Cerrar</button></div>`, (body) => {
@@ -3876,7 +4040,7 @@ const HBFua = (() => {
             if (wa) { const tel = telOf(p.phone1); const a = document.createElement("a"); a.href = "https://wa.me/" + (tel.length === 9 ? "51" + tel : tel) + "?text=" + encodeURIComponent(mensaje(p, date, hora, mot, cfg)); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
             p.citaProg = { date, hora, motivo: mot, at: t, via: wa ? "whatsapp" : "agenda" }; Store.save(p);
             planMemo = null; pendMemo = null; infoMemo = null;
-            toast("Citado para el " + diaTxt(date) + " a las " + hora); setTimeout(() => citador(), wa ? 600 : 0);
+            toast("Citado para el " + diaTxt(date) + " a las " + hora); if (wa) setTimeout(() => citador(), 600); else avisoCita(p, () => citador());
           };
           cb.querySelectorAll("[data-citwa]").forEach((b) => b.addEventListener("click", () => guardar(b.dataset.citwa, b.dataset.mot, true)));
           const viaBot = async (id, mot, btn) => {
@@ -3907,12 +4071,14 @@ const HBFua = (() => {
             if (!cola.length) { toast("No hay niños con teléfono y turno libre."); return; }
             cadena(cola, 0);
           };
+        } else if (citTab === "cal") {
+          calendarioEn(cb);
         } else if (citTab === "agenda") {
           const por = {}; agendados.forEach((p) => (por[p.citaProg.date] = por[p.citaProg.date] || []).push(p));
-          const pide = agendados.filter((p) => p.citaProg.pideOtro || p.citaProg.fallo);
+          const pide = agendados.filter((p) => p.citaProg.pideOtro || p.citaProg.fallo || feriado(p.citaProg.date, cfg));
           const dias = Object.keys(por).sort();
           cb.innerHTML = (botCfg() ? `<div class="actions" style="margin:4px 0 8px"><button class="btn" id="ct-sync">Traer respuestas del bot</button></div>` : "") +
-            (pide.length ? `<h3 class="hz-sec" style="color:var(--sev)">Para atender (${pide.length})</h3>` + pide.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(p.citaProg.hora || "—")}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="sev-txt">${esc(p.citaProg.fallo ? "No se entregó el mensaje: " + p.citaProg.fallo : "Pide otro día: «" + p.citaProg.pideOtro + "»")}</small></span><button class="hz-btn" data-reprog="${esc(p.id)}">Reprogramar</button></div>`).join("") : "") +
+            (pide.length ? `<h3 class="hz-sec" style="color:var(--sev)">Para atender (${pide.length})</h3>` + pide.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(p.citaProg.hora || "—")}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="sev-txt">${esc(feriado(p.citaProg.date, cfg) ? "Su cita del " + largo(p.citaProg.date) + " cae en feriado (" + feriado(p.citaProg.date, cfg) + ")" : p.citaProg.fallo ? "No se entregó el mensaje: " + p.citaProg.fallo : "Pide otro día: «" + p.citaProg.pideOtro + "»")}</small></span><button class="hz-btn" data-reprog="${esc(p.id)}">Reprogramar</button></div>`).join("") : "") +
             (dias.length ? dias.map((d) => { const L = por[d].sort((a, b) => ((a.citaProg.hora || "99") < (b.citaProg.hora || "99") ? -1 : 1)), conf = L.filter((p) => p.citaProg.confirmada).length;
             return `<h3 class="hz-sec">${esc(largo(d))} · ${L.length} ${L.length === 1 ? "niño" : "niños"} · ${conf} confirmaron</h3>` + L.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(p.citaProg.hora || "—")}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="muted">${esc(p.citaProg.motivo || "")}${p.phone1 ? " · " + esc(p.phone1) : ""}</small></span><label class="check"><input type="checkbox" data-conf="${esc(p.id)}" ${p.citaProg.confirmada ? "checked" : ""}> Confirmó${p.citaProg.via === "bot" ? " (bot)" : ""}</label></div>`).join(""); }).join("")
             : `<p class="hz-empty">Todavía no hay citas en los días de atención.</p>`);
@@ -3929,10 +4095,17 @@ const HBFua = (() => {
               <label class="field"><span>Minutos por cita</span><select id="cf-cada">${[10, 15, 20, 30].map((n) => `<option ${n === cfg.cada ? "selected" : ""}>${n}</option>`).join("")}</select></label>
               <label class="field"><span>Citar con hasta</span><select id="cf-sem">${[1, 2, 3, 4].map((n) => `<option value="${n}" ${n === cfg.semanas ? "selected" : ""}>${n} ${n === 1 ? "semana" : "semanas"} de anticipación</option>`).join("")}</select></label>
               <label class="field"><span>Nombre en el mensaje</span><input id="cf-med" value="${esc(cfg.medico)}"></label>
-              <label class="field"><span>Lugar</span><input id="cf-lug" value="${esc(cfg.lugar)}"></label>
+              <label class="field"><span>Establecimiento</span><input id="cf-lug" value="${esc(cfg.lugar)}"></label>
+              <label class="field"><span>Consultorio (en el mensaje)</span><input id="cf-con" value="${esc(cfg.consultorio)}"></label>
             </div>
             <p class="hz-help">Próximos días de atención: ${esc(prox.map((d) => diaTxt(d)).join(" · ") || "ninguno")}.</p>
+            ${(() => { const fs = []; for (let i = 0; i <= 60; i++) { const d = C.addDays(t, i), f = feriado(d, cfg); if (f) fs.push(diaTxt(d) + " (" + f + ")"); } return fs.length ? `<p class="hz-help"><b>No se cita en feriados.</b> Próximos 60 días: ${esc(fs.join(" · "))}.</p>` : ""; })()}
             <div class="actions"><button class="btn primary" id="cf-ok">Guardar horario</button></div>
+            <h3 class="hz-sec">Días no laborables adicionales</h3>
+            <p class="hz-help">Los feriados nacionales ya están incluidos. Agregue aquí los días no laborables que declare el Gobierno, capacitaciones, vacaciones o campañas en que no atenderá.</p>
+            ${cfg.noLab.filter((n) => n.date >= t).sort((a, b) => (a.date < b.date ? -1 : 1)).map((n) => `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span>${esc(diaTxt(n.date))} · ${esc(n.motivo || "Día no laborable")}</span><button class="hz-btn" data-nl-del="${esc(n.date)}">Quitar</button></div>`).join("") || `<p class="hz-help">Ninguno.</p>`}
+            <div class="hz-fgrid"><label class="field"><span>Día</span><input type="date" id="nl-d" min="${t}"></label><label class="field"><span>Motivo</span><input id="nl-m" placeholder="Ej.: día no laborable, vacaciones"></label></div>
+            <div class="actions"><button class="btn" id="nl-add">Agregar día no laborable</button></div>
             <h3 class="hz-sec">Bot de WhatsApp (opcional)</h3>
             <p class="hz-help">Si ya tiene el bot instalado (Cloudflare + WhatsApp Business de Meta), pegue aquí su dirección y la clave de la app. Sin esto, el asistente abre WhatsApp para que usted envíe cada mensaje.</p>
             <div class="hz-fgrid">
@@ -3950,11 +4123,14 @@ const HBFua = (() => {
             catch (e) { $("bt-msg").textContent = "No se pudo conectar: " + e.message; }
           };
           if ($("bt-del")) $("bt-del").onclick = () => { Store.setMeta("bot", {}); toast("Bot quitado"); citador("ajustes"); };
+          const nlSave = (L) => { Store.setMeta("citador", Object.assign({}, Store.meta().citador || {}, { noLab: L })); planMemo = null; citador("ajustes"); };
+          $("nl-add").onclick = () => { const d = $("nl-d").value; if (!C.parseDate(d)) { toast("Elija el día."); return; } nlSave(cfg.noLab.filter((n) => n.date !== d).concat([{ date: d, motivo: $("nl-m").value.trim() }])); toast("No se citará el " + diaTxt(d)); };
+          cb.querySelectorAll("[data-nl-del]").forEach((b) => b.addEventListener("click", () => nlSave(cfg.noLab.filter((n) => n.date !== b.dataset.nlDel))));
           $("cf-ok").onclick = () => {
             const dias = Array.from(cb.querySelectorAll("[data-dd]")).filter((c) => c.checked).map((c) => +c.dataset.dd);
             const desde = $("cf-desde").value, hasta = $("cf-hasta").value;
             if (!dias.length || toMin(desde) == null || toMin(hasta) == null || toMin(hasta) <= toMin(desde)) { toast("Revise los días y el horario."); return; }
-            Store.setMeta("citador", { dias, desde, hasta, cada: +$("cf-cada").value, semanas: +$("cf-sem").value, medico: $("cf-med").value.trim() || "Dr. Ángel Calle", lugar: $("cf-lug").value.trim() || "CS La Huayrona" });
+            Store.setMeta("citador", { dias, desde, hasta, cada: +$("cf-cada").value, semanas: +$("cf-sem").value, medico: $("cf-med").value.trim() || "Dr. Ángel Calle", lugar: $("cf-lug").value.trim() || "CS La Huayrona", consultorio: $("cf-con").value.trim() || "consultorio de nutrición", noLab: cfg.noLab });
             toast("Horario guardado"); citTab = "citar"; citador();
           };
         }
@@ -4142,7 +4318,7 @@ const HBFua = (() => {
       const x = infoMapa().M.get(p.id); if (!x || !x.g) { const pe = pend(p.id); return pe ? `<small class="sev-txt">Pendiente: ${esc(pe[0])}${pe.length > 1 ? " y " + (pe.length - 1) + " más" : ""}</small>` : ""; }
       const I = x.I, E = estadoCita(I), nx = I.n >= 6 ? "completó las 6 entregas" : "le toca SF" + (I.n + 1), tl = infoMapa().tlm.has(p.id) ? " · telemonitoreo hoy" : "";
       const pe = pend(p.id);
-      return `<small class="${E.cls === "late" ? "sev-txt" : ""}">${x.g === "an" ? "Anemia" : "Preventivo"} · ${esc(nx)} · ${esc(E.txt)}${esc(tl)}</small>${pe ? `<small class="sev-txt">Pendiente: ${esc(pe[0])}${pe.length > 1 ? " y " + (pe.length - 1) + " más" : ""}</small>` : ""}`;
+      return `<small class="${E.cls === "late" ? "sev-txt" : ""}">${p.citaProg && p.citaProg.date >= C.today() ? `<b>Cita ${esc(diaTxt(p.citaProg.date))}${p.citaProg.hora ? " " + esc(p.citaProg.hora) : ""}</b> · ` : ""}${x.g === "an" ? "Anemia" : "Preventivo"} · ${esc(nx)} · ${esc(E.txt)}${esc(tl)}</small>${pe ? `<small class="sev-txt">Pendiente: ${esc(pe[0])}${pe.length > 1 ? " y " + (pe.length - 1) + " más" : ""}</small>` : ""}<span class="hz-agbtn" role="button" tabindex="0" data-agendar="${esc(p.id)}">${ICO.cal}${p.citaProg && p.citaProg.date >= C.today() ? "Cambiar cita" : "Agendar cita"}</span>`;
     }
 
     function sfAband() { const G = porSF(); sfTab = (G.an.aband || []).length ? "an" : "pr"; sfChip = "aband"; sfModal(); }
@@ -4266,15 +4442,6 @@ const HBFua = (() => {
       const bytes = new TextEncoder().encode(JSON.stringify(j));
       entregar("pacientes_" + C.prof().id + "_" + C.today() + ".json", bytes, "application/json", "Pacientes de " + C.prof().name, ps.length + " pacientes con sus atenciones. En la otra app use Más › Agregar pacientes de otra app");
     }
-    /* ---------- Exportar la ficha de un paciente para agregarla en una app HB ---------- */
-    function exportarFicha(p) {
-      if (!p || p.example) return;
-      const j = { tipo: "ficha", app: C.prof().id, appName: C.prof().name, fecha: C.today(), patients: [JSON.parse(JSON.stringify(p))] };
-      const nom = String(p.name || "paciente").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "paciente";
-      const n = (p.events || []).length;
-      entregar("ficha_" + nom + "_" + C.today() + ".json", new TextEncoder().encode(JSON.stringify(j)), "application/json", "Ficha de " + (p.name || "paciente"),
-        "Ficha con " + n + (n === 1 ? " atención" : " atenciones") + ". En la app HB use Más › Agregar pacientes de otra app y elija este archivo");
-    }
     const nmKey = (s) => H(s).replace(/[^A-Z ]/g, "").split(" ").filter(Boolean).sort().join(" ");
     function matchPac(r, list, ids) {
       return (r.id && ids.get(r.id)) || (r.dni && /^\d{8}$/.test(r.dni) && list.find((p) => p.dni === r.dni))
@@ -4334,7 +4501,7 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, exportarFicha, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -5033,7 +5200,6 @@ const HBFua = (() => {
     <div class="actions">
       <button class="btn primary" data-act="ptab" data-to="atenciones">Registrar atención →</button>
       ${isOtro(p) ? "" : `<button class="btn" data-act="ptab" data-to="evaluacion">Ver evaluación</button>`}
-      ${p.example ? "" : `<button class="btn" data-act="ficha-exp">Exportar ficha (para HB)</button>`}
       ${p.example ? "" : `<button class="btn danger" data-act="del-patient">Eliminar paciente</button>`}
     </div>`;
   }
@@ -6298,7 +6464,7 @@ const HBFua = (() => {
   }
   $("imp-cuadro").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onFile(f); });
   $("imp-add").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onUnirFile(f); });
-  document.addEventListener("click", (e) => { const m = e.target && e.target.closest && e.target.closest("[data-maps]"); const pf = !m && e.target && e.target.closest && e.target.closest("[data-progf]"); if (pf) { e.preventDefault(); e.stopPropagation(); Cuadro.progDialog(pf.dataset.id, pf.dataset.progf, null); return; } const tl = !m && e.target && e.target.closest && e.target.closest("[data-tel]"); if (tl) { e.preventDefault(); e.stopPropagation(); Cuadro.contactar(tl.dataset.tel, tl.dataset.nom); return; } if (!m) return; e.preventDefault(); e.stopPropagation(); Cuadro.abrirMapa(m.dataset.maps); }, true);
+  document.addEventListener("click", (e) => { const m = e.target && e.target.closest && e.target.closest("[data-maps]"); const ag = !m && e.target && e.target.closest && e.target.closest("[data-agendar]"); if (ag) { e.preventDefault(); e.stopPropagation(); Cuadro.agendar(ag.dataset.agendar, null); return; } const pf = !m && e.target && e.target.closest && e.target.closest("[data-progf]"); if (pf) { e.preventDefault(); e.stopPropagation(); Cuadro.progDialog(pf.dataset.id, pf.dataset.progf, null); return; } const tl = !m && e.target && e.target.closest && e.target.closest("[data-tel]"); if (tl) { e.preventDefault(); e.stopPropagation(); Cuadro.contactar(tl.dataset.tel, tl.dataset.nom); return; } if (!m) return; e.preventDefault(); e.stopPropagation(); Cuadro.abrirMapa(m.dataset.maps); }, true);
   document.addEventListener("change", (e) => {
     if (!e.target) return;
     if (e.target.dataset && e.target.dataset.qf) { const k = e.target.dataset.qf; qF = Object.assign({}, qF, { [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }); const sm = $("qf-sum"); if (sm) sm.textContent = Cuadro.resumenFiltros(qF); const cb = document.querySelector("[data-act=qf-clear]"); if (cb) cb.disabled = !Cuadro.nFiltros(qF); const i2 = $("q"), full2 = i2 && i2.dataset.q === "full"; listLimit = 40; $("q-res").innerHTML = resultsHtml(full2 ? listLimit : 6, full2); return; }
@@ -6625,7 +6791,6 @@ const HBFua = (() => {
     else if (a === "qf-clear") { qF = {}; render(false); }
     else if (a === "cuadro-cit") Cuadro.citador();
     else if (a === "pac-exp") Cuadro.exportarPacientes();
-    else if (a === "ficha-exp") Cuadro.exportarFicha(cur);
     else if (a === "pac-add") Cuadro.pickUnir();
     else if (a === "cuadro-exp") Cuadro.exportar();
     else if (a === "cuadro-seg") Cuadro.listModal();

@@ -4010,7 +4010,7 @@ const HBFua = (() => {
         <ol class="hz-pasos"><li><b>Elija el turno</b> y envíe el mensaje por WhatsApp: queda «Realizado» y el turno se reserva 24 horas (nadie más puede recibir ese turno por WhatsApp).</li><li>Cuando la mamá confirme, pulse <b>Citado</b>: recién se agenda en el calendario.</li></ol>
         <label class="field"><span>Motivo</span><input id="ag-m" value="${esc((pr && pr.motivo) || (cur && cur.motivo) || motivoDe(p))}"></label>
         <h3 class="hz-sec">Turnos libres</h3>
-        ${dias.length ? dias.map((g) => `<p class="hz-agday">${esc(largo(g.d))} <small class="hz-sub">${g.h.length} libres</small></p><div class="hz-slots">${g.h.map((h) => `<button class="hz-slot" data-sl="${g.d}|${h}" aria-pressed="${pref === g.d + "|" + h}">${esc(h)}</button>`).join("")}</div>`).join("")
+        ${dias.length ? dias.map((g) => `<p class="hz-agday">${esc(largo(g.d))} <small class="hz-sub">${g.h.length} libres</small> <button class="hz-mini" data-hl="${g.d}">Copiar horarios de este día</button></p><div class="hz-slots">${g.h.map((h) => `<button class="hz-slot" data-sl="${g.d}|${h}" aria-pressed="${pref === g.d + "|" + h}">${esc(h)}</button>`).join("")}</div>`).join("")
           : `<p class="hz-empty">No hay turnos libres en las próximas ${cfg.semanas} semanas. Amplíe el horario en el Asistente de citas.</p>`}
         <p class="hz-help" id="ag-sel">${sel ? "Turno: <b>" + esc(largo(sel[0]) + " a las " + horaTxt12(sel[1])) + "</b>" : "Toque un horario."}</p>
         <div class="actions">${tel ? `<button class="btn${pr ? "" : " primary"}" id="ag-wa" ${sel ? "" : "disabled"}>${ICO.wa} ${pr ? "Reenviar por WhatsApp" : "Enviar por WhatsApp"}</button><button class="btn" id="ag-ya" ${sel ? "" : "disabled"}>Ya se lo envié</button>` : ""}<button class="btn${pr || !tel ? " primary" : ""}" id="ag-ok" ${sel ? "" : "disabled"}>${ICO.ok} Citado</button></div>
@@ -4028,6 +4028,7 @@ const HBFua = (() => {
         if ($("ag-del")) $("ag-del").onclick = () => { delete p.citaProg; Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Cita quitada: el turno quedó libre"); fin(); };
         if ($("ag-dp")) $("ag-dp").onclick = () => { delete p.citaProp; Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Envío quitado"); render(false); agendar(id, volver); };
         $("ag-otra").onclick = () => progDialog(id, "cita", () => agendar(id, volver), true);
+        body.querySelectorAll("[data-hl]").forEach((b) => b.addEventListener("click", () => horariosHoja(b.dataset.hl, p, () => agendar(id, volver))));
         $("ag-cal").onclick = () => citador("cal");
         $("ag-no").onclick = () => (volver ? volver() : closeModal());
       });
@@ -4061,13 +4062,43 @@ const HBFua = (() => {
       const sel = calDia && calDia.slice(0, 7) === calMes ? calDia : (citas[t] ? t : pendM || Object.keys(citas).filter((d) => d >= t).sort()[0] || (calMes === t.slice(0, 7) ? t : null)); calDia = "";
       if (sel) diaEn($("cal-dia"), sel);
     }
+    /* ---- Mensaje con los horarios libres de un día ---- */
+    function horasLibres(d, cfg, exceptId) {
+      if (!atiende(d, cfg) || d < C.today()) return [];
+      const ahoraMin = d === C.today() ? new Date().getHours() * 60 + new Date().getMinutes() + 30 : -1;
+      return horasDia(cfg).filter((h) => toMin(h) > ahoraMin && !ocupante(d, h, exceptId));
+    }
+    const hCorta = (h) => { const m = toMin(h), H = Math.floor(m / 60), M = m % 60; return (H % 12 || 12) + ":" + String(M).padStart(2, "0"); };
+    function mensajeHorarios(d, hs, cfg, p) {
+      const g = [["en la mañana", "a. m.", (m) => m < 720], ["en la tarde", "p. m.", (m) => m >= 720]]
+        .map(([n, suf, f]) => { const L = hs.filter((h) => f(toMin(h))); return L.length ? n + ": " + L.map(hCorta).join(", ").replace(/, ([^,]*)$/, " y $1") + " " + suf : ""; }).filter(Boolean);
+      return "Buen día. Le saluda el " + cfg.medico + " del " + cfg.lugar + ", " + cfg.consultorio + ". " +
+        (p ? "Para la cita de su niño(a) " + nomDni(p) + ", " : "") + (p ? "para el " : "Para el ") + largo(d) + " tenemos los siguientes horarios disponibles:\n\n" +
+        g.map((x) => "• " + x.charAt(0).toUpperCase() + x.slice(1)).join("\n") +
+        "\n\n¿Cuál le queda mejor? Responda con la hora que prefiera y le confirmaremos la cita. Recuerde que debe traer el DNI y el carné CRED del niño(a).";
+    }
+    function horariosHoja(d, p, volver) {
+      const cfg = citCfg(), hs = horasLibres(d, cfg, p && p.id);
+      if (!hs.length) { toast("No quedan horarios libres el " + largo(d) + "."); return; }
+      const txt = mensajeHorarios(d, hs, cfg, p), tel = p ? telOf(p.phone1) : "";
+      abrirHoja(`<div class="hz-head"><h2>Horarios libres · ${esc(largo(d))}</h2></div>
+        <p class="hz-help">${hs.length} horarios libres (sin citados ni reservados por WhatsApp). Copie el mensaje o envíelo; cuando le respondan, agende la hora elegida.</p>
+        <div class="hz-msg" id="hl-txt">${esc(txt)}</div>
+        <div class="actions"><button class="btn primary" id="hl-cp">Copiar mensaje</button><button class="btn" id="hl-wa">${ICO.wa} ${tel ? "Enviar a " + esc(tel) : "Enviar por WhatsApp"}</button><button class="btn" id="hl-no">Volver</button></div>`, () => {
+        $("hl-cp").onclick = async () => { try { await navigator.clipboard.writeText(txt); toast("Mensaje copiado"); } catch (e) { const r = document.createRange(); r.selectNodeContents($("hl-txt")); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); toast("Mensaje seleccionado: cópielo"); } };
+        $("hl-wa").onclick = () => { if (tel) waTexto(tel, txt); else { const a = document.createElement("a"); a.href = "https://wa.me/?text=" + encodeURIComponent(txt); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); } };
+        $("hl-no").onclick = () => (volver ? volver() : closeModal());
+      });
+    }
     function diaEn(box, d, mover) {
       const cfg = citCfg(), t = C.today(), f = feriado(d, cfg), at = cfg.dias.includes(dow(d));
       const L = Store.list().filter((p) => !p.example && p.citaProg && p.citaProg.date === d);
       const R = {}; Store.list().forEach((p) => { if (!p.example && reservaViva(p.citaProp) && p.citaProp.date === d && !(p.citaProg && p.citaProg.date >= t)) R[p.citaProp.hora] = p; });
       const porH = {}; L.forEach((p) => (porH[p.citaProg.hora || "—"] = porH[p.citaProg.hora || "—"] || []).push(p));
       const hs = at && !f ? horasDia(cfg) : []; Object.keys(porH).forEach((h) => { if (!hs.includes(h)) hs.push(h); }); hs.sort();
+      const nLib = horasLibres(d, cfg).length;
       box.innerHTML = `<h3 class="hz-sec">${esc(largo(d))}${f ? ` · <span class="sev-txt">${esc(f)}: no se atiende</span>` : !at ? " · no es día de atención" : ` · ${L.length} de ${horasDia(cfg).length} turnos ocupados`}</h3>` +
+        (nLib ? `<div class="actions" style="margin:0 0 6px"><button class="btn" id="cal-hl">Copiar mensaje con los ${nLib} horarios libres</button></div>` : "") +
         (hs.length ? hs.map((h) => { const ps = porH[h] || [];
           return ps.length ? ps.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(h)}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="muted">${esc([p.dni ? "DNI " + p.dni : "", p.citaProg.motivo || "", p.citaProg.confirmada ? "confirmó" : ""].filter(Boolean).join(" · "))}</small>${f ? `<small class="sev-txt">Cae en feriado: reprograme</small>` : ""}${d <= t ? `<span class="hz-acts" style="margin-top:4px">${asisBtns(p)}</span>` : ""}</span>${d >= t ? `<button class="hz-btn" data-ag="${esc(p.id)}">Cambiar</button>` : `<span></span>`}</div>`).join("")
             : R[h] ? `<div class="hz-agrow hz-res"><span class="hz-hora">${esc(h)}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(R[h].id)}">${esc(R[h].name)}</button><small class="hz-wa-ok" style="margin:0">Reservado por WhatsApp · esperando respuesta</small></span><button class="hz-btn hz-ok" data-ctres="${esc(R[h].id)}">${ICO.ok}<span>Citado</span></button></div>`
@@ -4076,6 +4107,7 @@ const HBFua = (() => {
       box.querySelectorAll("[data-act='open']").forEach((b) => b.addEventListener("click", () => closeModal()));
       box.querySelectorAll("[data-ag]").forEach((b) => b.addEventListener("click", () => agendar(b.dataset.ag, () => citador("cal"))));
       enlazarAsis(box, () => { calDia = d; citador("cal"); });
+      if ($("cal-hl")) $("cal-hl").onclick = () => horariosHoja(d, null, () => { calDia = d; citador("cal"); });
       box.querySelectorAll("[data-ctres]").forEach((b) => b.addEventListener("click", () => { const x = Store.list().find((y) => y.id === b.dataset.ctres); if (x && x.citaProp && citado(x, x.citaProp.date, x.citaProp.hora, x.citaProp.motivo)) { calDia = d; citador("cal"); } }));
       box.querySelectorAll("[data-libre]").forEach((b) => b.addEventListener("click", () => { const [dd, hh] = b.dataset.libre.split("|"); elegirPaciente(dd, hh); }));
       if (mover) box.scrollIntoView({ block: "start", behavior: "smooth" });

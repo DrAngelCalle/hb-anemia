@@ -809,6 +809,8 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-agbtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-tab b svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-agday { font-weight: 700; margin: 10px 0 4px; }
+.hz-wa-ok { display: flex; gap: 6px; align-items: flex-start; color: #128c3f; font-size: 14px; margin: 4px 0; } .hz-wa-ok svg { width: 16px; height: 16px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.hz-pasos { margin: 6px 0 10px; padding-left: 20px; font-size: 13.5px; color: var(--muted); } .hz-pasos li { margin: 2px 0; }
 #modal-body .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; vertical-align: -4px; margin-right: 6px; flex: none; }
 .hz-asis { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 14px; } .hz-asis svg, .hz-btn.hz-ok svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; }
 .hz-asis-ok { color: var(--ok); } .hz-asis-no { color: var(--sev); }
@@ -3699,7 +3701,7 @@ const HBFua = (() => {
       const t = C.today(), out = [];
       if (p.citaProg && C.parseDate(p.citaProg.date)) { const d = p.citaProg.date, n = C.daysBetween(t, d); out.push(n >= 0 ? `<b>Citado para el ${esc(diaTxt(d))}${p.citaProg.hora ? " a las " + esc(p.citaProg.hora) : ""}</b>${p.citaProg.confirmada ? " · confirmó" : ""}${p.citaProg.pideOtro ? " · pide otro día" : ""}${p.citaProg.fallo ? " · el mensaje no llegó" : ""}${n === 0 ? " (hoy)" : n === 1 ? " (mañana)" : " (en " + n + " días)"}` : (p.citaProg.asistio === true ? `Asistió a su cita del ${esc(diaTxt(d))}` : p.citaProg.asistio === false ? `<span class="sev-txt">No asistió a su cita del ${esc(diaTxt(d))}${p.citaProg.faltaMsg ? " · se le escribió por WhatsApp" : ""}</span>` : `Citado el ${esc(diaTxt(d))} (pasó hace ${-n} ${n === -1 ? "día" : "días"})`)); }
       if (p.visitaProg && C.parseDate(p.visitaProg.date)) { const d = p.visitaProg.date, n = C.daysBetween(t, d); out.push(n >= 0 ? `<b>Visita programada para el ${esc(diaTxt(d))}</b>${n === 0 ? " (hoy)" : n === 1 ? " (mañana)" : " (en " + n + " días)"}` : `Visita programada el ${esc(diaTxt(d))} (pasó hace ${-n} ${n === -1 ? "día" : "días"})`); }
-      return out.length ? `<p class="hz-prog-l">${out.join("<br>")}</p>` : "";
+      return (out.length ? `<p class="hz-prog-l">${out.join("<br>")}</p>` : "") + (typeof lineaProp === "function" ? lineaProp(p) : "");
     }
     function progDialog(id, tipo, volver, libre) {
       if (tipo === "cita" && !libre) { agendar(id, volver); return; }
@@ -3817,6 +3819,8 @@ const HBFua = (() => {
       let n = 0;
       (j.respuestas || []).forEach((r) => {
         const p = Store.list().find((x) => x.id === r.pid) || Store.list().find((x) => telsOf(x.phone1 + " " + (x.phone2 || "")).some((t) => r.tel && r.tel.endsWith(t)));
+        if (p && r.tipo === "confirma" && p.citaProp && (!r.fecha || r.fecha === p.citaProp.date) && turnoLibre(p.citaProp.date, p.citaProp.hora, p.id)) { const c = p.citaProp; citado(p, c.date, c.hora, c.motivo); p.citaProg.via = "bot"; Store.save(p); n++; b.ultimo = r.k; return; }
+        if (p && !p.citaProg && p.citaProp) { if (r.tipo === "otro_dia" || r.tipo === "propone_dia") { p.citaProp.pideOtro = r.texto || "Pide otro día"; Store.save(p); n++; } b.ultimo = r.k; return; }
         if (p && p.citaProg && (!r.fecha || r.fecha === p.citaProg.date)) {
           const c = p.citaProg;
           if (r.tipo === "confirma") { c.confirmada = true; delete c.pideOtro; delete c.fallo; }
@@ -3839,10 +3843,10 @@ const HBFua = (() => {
       const hechos = cola.filter((c) => c.est === "ok").length, saltados = cola.filter((c) => c.est === "salto").length;
       if (i >= cola.length) {
         abrirHoja(`<div class="hz-head"><h2>Cadena terminada</h2></div>
-          <p class="hz-big-tel">${hechos} citado${hechos === 1 ? "" : "s"}</p>
-          <p class="hz-help">${saltados ? saltados + " saltado" + (saltados === 1 ? "" : "s") + ". " : ""}Las citas quedaron en la Agenda. Cuando las mamás respondan, márquelas como «Confirmó» o «Reprogramar».</p>
-          <div class="actions"><button class="btn primary" id="cad-ag">Ver la Agenda</button><button class="btn" id="cad-mas">Citar más</button><button class="btn" id="m-no">Cerrar</button></div>`, () => {
-          $("m-no").onclick = closeModal; $("cad-ag").onclick = () => citador("agenda"); $("cad-mas").onclick = () => citador("citar");
+          <p class="hz-big-tel">${hechos} mensaje${hechos === 1 ? "" : "s"} enviado${hechos === 1 ? "" : "s"}</p>
+          <p class="hz-help">${saltados ? saltados + " saltado" + (saltados === 1 ? "" : "s") + ". " : ""}Los turnos siguen libres. Cuando cada mamá confirme, márquelo como «Citado» en Por citar → «Esperan respuesta» o en la ficha del niño.</p>
+          <div class="actions"><button class="btn primary" id="cad-ag">Ver los que esperan respuesta</button><button class="btn" id="cad-mas">Citar más</button><button class="btn" id="m-no">Cerrar</button></div>`, () => {
+          $("m-no").onclick = closeModal; $("cad-ag").onclick = () => citador("citar"); $("cad-mas").onclick = () => citador("citar");
         });
         return;
       }
@@ -3851,27 +3855,27 @@ const HBFua = (() => {
       const [date, hora] = c.slot.split("|"), tel = telOf(p.phone1), ant = i > 0 ? cola[i - 1] : null;
       const antP = ant && ant.est === "ok" ? Store.list().find((x) => x.id === ant.id) : null;
       abrirHoja(`<div class="hz-head"><h2>Citar en cadena</h2>
-          <div class="hz-prog"><span>${i + 1} de ${cola.length}</span><span class="hz-bar"><i style="width:${Math.round(i / cola.length * 100)}%"></i></span><span>${hechos} citados</span></div></div>
-        ${antP ? `<p class="hz-help">✓ ${esc(HBFua.splitName(antP.name).nombres || antP.name)} quedó citado. <button class="hz-name" id="cad-undo" style="font-size:13.5px">No se envió, deshacer</button></p>` : ""}
+          <div class="hz-prog"><span>${i + 1} de ${cola.length}</span><span class="hz-bar"><i style="width:${Math.round(i / cola.length * 100)}%"></i></span><span>${hechos} enviados</span></div></div>
+        ${antP ? `<p class="hz-help">✓ WhatsApp realizado a ${esc(HBFua.splitName(antP.name).nombres || antP.name)}. <button class="hz-name" id="cad-undo" style="font-size:13.5px">No se envió, deshacer</button></p>` : ""}
         <article class="hz-pc hz-ok">
           <div class="hz-pc-top"><b style="font-size:17px">${esc(p.name)}</b></div>
           <p class="hz-why">Para ${esc(c.motivo)}</p>
           <p class="hz-st">${esc(largo(date))} · ${esc(horaTxt12(hora))}</p>
           <p class="hz-meta">WhatsApp ${esc(tel)}${p.mother ? " · " + esc(p.mother) : ""}</p>
         </article>
-        <button class="btn primary hz-cadwa" id="cad-wa">${ICO.wa} Abrir WhatsApp y citar</button>
+        <button class="btn primary hz-cadwa" id="cad-wa">${ICO.wa} Abrir WhatsApp y enviar</button>
         <div class="actions" style="margin-top:10px"><button class="btn" id="cad-skip">Saltar este niño</button><button class="btn" id="cad-fin">Terminar</button></div>
-        <p class="hz-help">Al pulsar el botón verde, la cita queda anotada y se abre WhatsApp. Envíe el mensaje y vuelva a esta app: el siguiente niño ya estará listo.</p>`, () => {
+        <p class="hz-help">Al pulsar el botón verde se abre WhatsApp y el envío queda como realizado. El turno no se ocupa hasta que usted marque «Citado» cuando la mamá confirme (Por citar → «Esperan respuesta»).</p>`, () => {
         $("cad-wa").onclick = () => {
           const a = document.createElement("a"); a.href = "https://wa.me/" + (tel.length === 9 ? "51" + tel : tel) + "?text=" + encodeURIComponent(mensaje(p, date, hora, c.motivo, cfg)); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
-          c.prev = p.citaProg || null; p.citaProg = { date, hora, motivo: c.motivo, at: t, via: "whatsapp" }; Store.save(p); c.est = "ok";
+          c.prev = p.citaProp || null; p.citaProp = { date, hora, motivo: c.motivo, enviado: ahora(), via: "whatsapp" }; Store.save(p); c.est = "ok";
           planMemo = null; pendMemo = null; infoMemo = null;
           setTimeout(() => cadena(cola, i + 1), 700);
         };
         $("cad-skip").onclick = () => { c.est = "salto"; cadena(cola, i + 1); };
         $("cad-fin").onclick = () => { cola.slice(i).forEach((x) => { if (!x.est) x.est = "salto"; }); cadena(cola, cola.length); };
         if ($("cad-undo")) $("cad-undo").onclick = () => {
-          if (antP) { if (ant.prev) antP.citaProg = ant.prev; else delete antP.citaProg; Store.save(antP); }
+          if (antP) { if (ant.prev) antP.citaProp = ant.prev; else delete antP.citaProp; Store.save(antP); }
           ant.est = ""; planMemo = null; pendMemo = null; infoMemo = null; toast("Cita deshecha"); cadena(cola, i - 1);
         };
       });
@@ -3923,6 +3927,28 @@ const HBFua = (() => {
       if (I && I.n) return I.n >= 6 ? "su control de hemoglobina de fin de tratamiento" : "la entrega de su suplemento de hierro (SF" + (I.n + 1) + ")";
       return "su control de anemia";
     }
+    /* Dos pasos: 1) se envía el mensaje por WhatsApp (queda «Realizado», el turno sigue libre);
+       2) cuando la mamá confirma, «Citado» lo agenda en el calendario y ocupa el turno. */
+    function proponer(p, date, hora, motivo, abrir, via) {
+      const cfg = citCfg();
+      if (abrir) abrirWa(p, date, hora, motivo, cfg);
+      p.citaProp = { date, hora, motivo, enviado: ahora(), via: via || "whatsapp" }; Store.save(p);
+      planMemo = null; pendMemo = null; infoMemo = null;
+    }
+    const propVigente = (p) => p.citaProp && p.citaProp.date ? p.citaProp : null;
+    const turnoLibre = (date, hora, id) => !Store.list().some((x) => x.id !== id && x.citaProg && x.citaProg.date === date && x.citaProg.hora === hora);
+    // Marca «Citado»: agenda la propuesta (o el turno elegido) y libera la propuesta
+    function citado(p, date, hora, motivo) {
+      if (!turnoLibre(date, hora, p.id)) { toast("Ese turno ya lo tomó otro niño: elija otro."); return false; }
+      const prev = p.citaProp; citarEn(p, date, hora, motivo, false, prev ? prev.via : "agenda");
+      if (prev) { p.citaProg.waEnviado = prev.enviado; p.citaProg.confirmada = true; }
+      delete p.citaProp; Store.save(p); return true;
+    }
+    function lineaProp(p) {
+      const c = propVigente(p); if (!c) return "";
+      const venc = c.date < C.today() || !turnoLibre(c.date, c.hora, p.id);
+      return `<p class="hz-wa-ok">${ICO.ok}<span><b>WhatsApp: realizado</b> ${esc(horaTxt(c.enviado))} · propuesta ${esc(diaTxt(c.date))} ${esc(c.hora || "")}${venc ? ` <span class="sev-txt">(${c.date < C.today() ? "la fecha ya pasó" : "el turno ya se ocupó"}: elija otro)</span>` : " · falta marcar «Citado»"}</span></p>`;
+    }
     function citarEn(p, date, hora, motivo, wa, via) {
       const cfg = citCfg();
       if (wa) abrirWa(p, date, hora, motivo, cfg);
@@ -3947,33 +3973,43 @@ const HBFua = (() => {
     }
     function agendar(id, volver) {
       const p = Store.list().find((x) => x.id === id); if (!p) return;
-      const cfg = citCfg(), t = C.today(), libres = turnos(cfg), tel = telOf(p.phone1), cur = p.citaProg && p.citaProg.date >= t ? p.citaProg : null;
+      const cfg = citCfg(), t = C.today(), libres = turnos(cfg), tel = telOf(p.phone1), cur = p.citaProg && p.citaProg.date >= t ? p.citaProg : null, pr = propVigente(p);
       const dias = []; libres.forEach((l) => { const g = dias.find((x) => x.d === l.date); g ? g.h.push(l.hora) : dias.push({ d: l.date, h: [l.hora] }); });
-      let sel = null;
-      abrirHoja(`<div class="hz-head"><h2>Agendar cita</h2></div>
+      const pref = pr && pr.date >= t && turnoLibre(pr.date, pr.hora, p.id) ? pr.date + "|" + pr.hora : "";
+      let sel = pref ? pref.split("|") : null;
+      abrirHoja(`<div class="hz-head"><h2>Cita de ${esc(HBFua.splitName(p.name).nombres || p.name)}</h2></div>
         <p><b>${esc(p.name)}</b><br><span class="hz-meta">${esc([p.dni ? "DNI " + p.dni : "sin DNI", p.hc ? "HC " + p.hc : "", tel ? "Cel. " + tel : "sin teléfono"].filter(Boolean).join(" · "))}</span></p>
-        ${cur ? `<p class="hz-prog-l"><b>Ya tiene cita: ${esc(largo(cur.date))} a las ${esc(horaTxt12(cur.hora || ""))}</b>${feriado(cur.date, cfg) ? ` <span class="sev-txt">(cae en feriado: reprograme)</span>` : ""}</p>` : ""}
-        <label class="field"><span>Motivo</span><input id="ag-m" value="${esc((cur && cur.motivo) || motivoDe(p))}"></label>
-        <h3 class="hz-sec">Elija el turno</h3>
-        ${dias.length ? dias.map((g) => `<p class="hz-agday">${esc(largo(g.d))} <small class="hz-sub">${g.h.length} libres</small></p><div class="hz-slots">${g.h.map((h) => `<button class="hz-slot" data-sl="${g.d}|${h}">${esc(h)}</button>`).join("")}</div>`).join("")
+        ${cur ? `<p class="hz-prog-l"><b>Citado: ${esc(largo(cur.date))} a las ${esc(horaTxt12(cur.hora || ""))}</b>${feriado(cur.date, cfg) ? ` <span class="sev-txt">(cae en feriado: reprograme)</span>` : ""}</p>` : ""}
+        ${lineaProp(p)}
+        <ol class="hz-pasos"><li><b>Elija el turno</b> y envíe el mensaje por WhatsApp: queda «Realizado», pero el turno sigue libre.</li><li>Cuando la mamá confirme, pulse <b>Citado</b>: recién se agenda en el calendario.</li></ol>
+        <label class="field"><span>Motivo</span><input id="ag-m" value="${esc((pr && pr.motivo) || (cur && cur.motivo) || motivoDe(p))}"></label>
+        <h3 class="hz-sec">Turnos libres</h3>
+        ${dias.length ? dias.map((g) => `<p class="hz-agday">${esc(largo(g.d))} <small class="hz-sub">${g.h.length} libres</small></p><div class="hz-slots">${g.h.map((h) => `<button class="hz-slot" data-sl="${g.d}|${h}" aria-pressed="${pref === g.d + "|" + h}">${esc(h)}</button>`).join("")}</div>`).join("")
           : `<p class="hz-empty">No hay turnos libres en las próximas ${cfg.semanas} semanas. Amplíe el horario en el Asistente de citas.</p>`}
-        <p class="hz-help" id="ag-sel">Toque un horario.</p>
-        <div class="actions">${tel ? `<button class="btn primary" id="ag-wa" disabled>${ICO.wa} Agendar y avisar por WhatsApp</button>` : ""}<button class="btn${tel ? "" : " primary"}" id="ag-ok" disabled>Solo agendar</button></div>
-        <div class="actions" style="margin-top:6px">${cur ? `<button class="btn" id="ag-del">Quitar la cita</button>` : ""}<button class="btn" id="ag-otra">Otra fecha fuera del horario</button><button class="btn" id="ag-cal">Ver calendario</button><button class="btn" id="ag-no">${volver ? "Volver" : "Cerrar"}</button></div>`, (body) => {
+        <p class="hz-help" id="ag-sel">${sel ? "Turno: <b>" + esc(largo(sel[0]) + " a las " + horaTxt12(sel[1])) + "</b>" : "Toque un horario."}</p>
+        <div class="actions">${tel ? `<button class="btn${pr ? "" : " primary"}" id="ag-wa" ${sel ? "" : "disabled"}>${ICO.wa} ${pr ? "Reenviar por WhatsApp" : "Enviar por WhatsApp"}</button><button class="btn" id="ag-ya" ${sel ? "" : "disabled"}>Ya se lo envié</button>` : ""}<button class="btn${pr || !tel ? " primary" : ""}" id="ag-ok" ${sel ? "" : "disabled"}>${ICO.ok} Citado</button></div>
+        <div class="actions" style="margin-top:6px">${cur ? `<button class="btn" id="ag-del">Quitar la cita</button>` : ""}${pr ? `<button class="btn" id="ag-dp">Quitar el envío</button>` : ""}<button class="btn" id="ag-otra">Otra fecha fuera del horario</button><button class="btn" id="ag-cal">Ver calendario</button><button class="btn" id="ag-no">${volver ? "Volver" : "Cerrar"}</button></div>`, (body) => {
         const fin = () => { render(false); volver ? volver() : closeModal(); };
+        const habil = () => ["ag-wa", "ag-ya", "ag-ok"].forEach((k) => { if ($(k)) $(k).disabled = !sel; });
         body.querySelectorAll("[data-sl]").forEach((b) => b.addEventListener("click", () => {
           body.querySelectorAll("[data-sl]").forEach((x) => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true");
-          sel = b.dataset.sl.split("|"); $("ag-sel").innerHTML = "Cita: <b>" + esc(largo(sel[0]) + " a las " + horaTxt12(sel[1])) + "</b>";
-          if ($("ag-wa")) $("ag-wa").disabled = false; $("ag-ok").disabled = false;
+          sel = b.dataset.sl.split("|"); $("ag-sel").innerHTML = "Turno: <b>" + esc(largo(sel[0]) + " a las " + horaTxt12(sel[1])) + "</b>"; habil();
         }));
         const mot = () => $("ag-m").value.trim() || "su control de anemia";
-        if ($("ag-wa")) $("ag-wa").onclick = () => { if (!sel) return; citarEn(p, sel[0], sel[1], mot(), true); setTimeout(fin, 600); };
-        $("ag-ok").onclick = () => { if (!sel) return; citarEn(p, sel[0], sel[1], mot(), false); render(false); avisoCita(p, volver); };
-        if ($("ag-del")) $("ag-del").onclick = () => { delete p.citaProg; Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Cita quitada"); fin(); };
+        if ($("ag-wa")) $("ag-wa").onclick = () => { if (!sel) return; proponer(p, sel[0], sel[1], mot(), true); toast("WhatsApp realizado: falta marcar «Citado» cuando confirme"); setTimeout(() => { render(false); agendar(id, volver); }, 600); };
+        if ($("ag-ya")) $("ag-ya").onclick = () => { if (!sel) return; proponer(p, sel[0], sel[1], mot(), false); toast("Marcado como enviado por WhatsApp"); render(false); agendar(id, volver); };
+        $("ag-ok").onclick = () => { if (!sel) return; const habia = !!pr; if (!citado(p, sel[0], sel[1], mot())) return; render(false); habia ? fin() : avisoCita(p, volver); };
+        if ($("ag-del")) $("ag-del").onclick = () => { delete p.citaProg; Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Cita quitada: el turno quedó libre"); fin(); };
+        if ($("ag-dp")) $("ag-dp").onclick = () => { delete p.citaProp; Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Envío quitado"); render(false); agendar(id, volver); };
         $("ag-otra").onclick = () => progDialog(id, "cita", () => agendar(id, volver), true);
         $("ag-cal").onclick = () => citador("cal");
         $("ag-no").onclick = () => (volver ? volver() : closeModal());
       });
+    }
+    function citadoDesdeFicha(id) {
+      const p = Store.list().find((x) => x.id === id); if (!p || !p.citaProp) return;
+      const c = p.citaProp; if (c.date < C.today() || !turnoLibre(c.date, c.hora, p.id)) { agendar(id, null); return; }
+      if (citado(p, c.date, c.hora, c.motivo)) { render(false); toast("Citado y agendado en el calendario"); }
     }
     /* ---- Calendario del médico: días de atención, feriados y citas ---- */
     let calMes = "", calDia = "";
@@ -4029,10 +4065,11 @@ const HBFua = (() => {
             abrirHoja(`<div class="hz-head"><h2>Confirmar cita</h2></div><p><b>${esc(p.name)}</b><br><span class="hz-meta">${esc(p.dni ? "DNI " + p.dni : "sin DNI")}</span></p>
               <p class="hz-prog-l"><b>${esc(largo(d))} a las ${esc(horaTxt12(h))}</b></p>
               <label class="field"><span>Motivo</span><input id="cf-m" value="${esc(mot)}"></label>
-              <div class="actions">${tel ? `<button class="btn primary" id="cf-wa">${ICO.wa} Agendar y avisar por WhatsApp</button>` : ""}<button class="btn${tel ? "" : " primary"}" id="cf-solo">Solo agendar</button><button class="btn" id="cf-no">Volver</button></div>`, () => {
+              <p class="hz-help">«Enviar por WhatsApp» deja el envío como realizado sin ocupar el turno. «Citado» lo agenda en el calendario.</p>
+              <div class="actions">${tel ? `<button class="btn primary" id="cf-wa">${ICO.wa} Enviar por WhatsApp</button>` : ""}<button class="btn${tel ? "" : " primary"}" id="cf-solo">${ICO.ok} Citado</button><button class="btn" id="cf-no">Volver</button></div>`, () => {
               const m = () => $("cf-m").value.trim() || mot;
-              if ($("cf-wa")) $("cf-wa").onclick = () => { citarEn(p, d, h, m(), true); setTimeout(() => citador("cal"), 600); };
-              $("cf-solo").onclick = () => { citarEn(p, d, h, m(), false); avisoCita(p, () => citador("cal")); };
+              if ($("cf-wa")) $("cf-wa").onclick = () => { proponer(p, d, h, m(), true); toast("WhatsApp realizado: marque «Citado» cuando confirme"); setTimeout(() => citador("cal"), 600); };
+              $("cf-solo").onclick = () => { if (!citado(p, d, h, m())) return; avisoCita(p, () => citador("cal")); };
               $("cf-no").onclick = () => elegirPaciente(d, h);
             });
           }));
@@ -4052,7 +4089,7 @@ const HBFua = (() => {
       const cand = candidatos(), libres = turnos(cfg);
       abrirHoja(`<div class="hz-head">
           <h2>Asistente de citas</h2>
-          <p class="hz-help">Cita a los niños en los turnos libres de los ${esc(cfg.dias.map((d) => DIAS_N[d]).join(", ").replace(/, ([^,]*)$/, " y $1"))}, ${esc(cfg.desde)} a ${esc(cfg.hasta)}, cada ${cfg.cada} minutos. Con un toque se abre WhatsApp con el mensaje listo y la cita queda anotada.</p>
+          <p class="hz-help">Cita a los niños en los turnos libres de los ${esc(cfg.dias.map((d) => DIAS_N[d]).join(", ").replace(/, ([^,]*)$/, " y $1"))}, ${esc(cfg.desde)} a ${esc(cfg.hasta)}, cada ${cfg.cada} minutos. Primero envíe el mensaje por WhatsApp (queda «Realizado»); cuando la mamá confirme, marque «Citado» y recién se ocupa el turno.</p>
           <div class="hz-tabs" role="tablist">
             <button role="tab" class="hz-tab" data-ct="citar" aria-selected="${citTab === "citar"}">Por citar<b>${cand.length}</b></button>
             <button role="tab" class="hz-tab" data-ct="agenda" aria-selected="${citTab === "agenda"}">Agenda<b>${agendados.length}</b>${(() => { const n = Store.list().filter((p) => !p.example && p.citaProg && p.citaProg.date <= t && C.daysBetween(p.citaProg.date, t) <= 30 && p.citaProg.asistio === undefined).length; return n ? `<small class="hz-tbad">${n} por marcar</small>` : ""; })()}</button>
@@ -4065,9 +4102,14 @@ const HBFua = (() => {
         const cb = $("ct-body");
         if (citTab === "citar") {
           // propuesta: el niño más urgente toma el primer turno libre
-          const prop = cand.map((x, i) => Object.assign({}, x, { slot: libres[i] || null }));
+          // los turnos ya propuestos a otra mamá van al final, para no ofrecer el mismo dos veces
+          const prop0 = new Set(Store.list().filter((x) => propVigente(x)).map((x) => x.citaProp.date + "|" + x.citaProp.hora));
+          const libresP = libres.filter((l) => !prop0.has(l.date + "|" + l.hora)).concat(libres.filter((l) => prop0.has(l.date + "|" + l.hora)));
+          const esperan = Store.list().filter((x) => !x.example && propVigente(x) && !(x.citaProg && x.citaProg.date >= t)).sort((a, b) => (a.citaProp.enviado < b.citaProp.enviado ? -1 : 1));
+          const prop = cand.filter((x) => !propVigente(x.p)).map((x, i) => Object.assign({}, x, { slot: libresP[i] || null }));
           const conTel = prop.filter((x) => x.slot && telOf(x.p.phone1)).length;
-          cb.innerHTML = (libres.length ? `<p class="hz-help">${libres.length} turnos libres en las próximas ${cfg.semanas} semanas. Primero los más urgentes.</p>` : `<p class="hz-empty">No quedan turnos libres. Amplíe el horario en «Horario».</p>`) +
+          cb.innerHTML = (esperan.length ? `<h3 class="hz-sec">WhatsApp realizado: esperan respuesta (${esperan.length})</h3><p class="hz-help">El turno sigue libre hasta que marque «Citado».</p>` + esperan.map((x) => `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(x.id)}">${esc(x.name)}</button><small class="muted">${esc([x.dni ? "DNI " + x.dni : "", "propuesta " + diaTxt(x.citaProp.date) + " " + (x.citaProp.hora || ""), "enviado " + horaTxt(x.citaProp.enviado)].filter(Boolean).join(" · "))}</small>${x.citaProp.date < t || !turnoLibre(x.citaProp.date, x.citaProp.hora, x.id) ? `<small class="sev-txt">Elija otro turno</small>` : ""}</span><span class="hz-acts" style="margin:0"><button class="hz-btn hz-ok" data-ctdo="${esc(x.id)}">${ICO.ok}<span>Citado</span></button><button class="hz-btn" data-ag2="${esc(x.id)}">Otro turno</button></span></div>`).join("") : "") +
+            (libres.length ? `<p class="hz-help">${libres.length} turnos libres en las próximas ${cfg.semanas} semanas. Primero los más urgentes.</p>` : `<p class="hz-empty">No quedan turnos libres. Amplíe el horario en «Horario».</p>`) +
             (conTel ? `<div class="hz-cadbar"><div class="hz-row hz-botbar"><label class="field" style="flex:0 0 110px"><span>Cuántos</span><select id="cad-n">${[5, 10, 15, 20, 30].filter((n, i) => i === 0 || n <= conTel).map((n) => `<option value="${n}" ${n === 10 ? "selected" : ""}>${Math.min(n, conTel)}</option>`).join("")}</select></label><button class="btn primary" id="cad-go">${ICO.wa} Citar en cadena</button></div><p class="hz-help">La app le abre WhatsApp con el mensaje listo, niño por niño. Usted pulsa enviar, vuelve a la app y ya está el siguiente.</p></div>` : "") +
             (botCfg() && conTel ? `<div class="hz-row hz-botbar"><label class="field" style="flex:0 0 120px"><span>Cuántos</span><select id="ct-n">${[5, 10, 20, 30].filter((n) => n <= Math.max(5, conTel)).map((n) => `<option ${n === 10 ? "selected" : ""}>${Math.min(n, conTel)}</option>`).join("")}</select></label><button class="btn primary" id="ct-all">Enviar por el bot a los primeros</button></div><p class="hz-help">El bot envía la plantilla aprobada y responde solo a «SÍ» o «otro día». Las respuestas llegan a la Agenda.</p>` : "") +
             (prop.length ? prop.slice(0, 60).map((x) => { const p = x.p, tel = telOf(p.phone1), sl = x.slot;
@@ -4081,17 +4123,15 @@ const HBFua = (() => {
                 <div class="hz-acts">
                   ${tel && botCfg() ? `<button class="hz-btn hz-wa" data-citbot="${esc(p.id)}" data-mot="${esc(x.motivo)}">${ICO.wa}<span>Enviar por el bot</span></button>` : ""}
                   ${tel ? `<button class="hz-btn${botCfg() ? "" : " hz-wa"}" data-citwa="${esc(p.id)}" data-mot="${esc(x.motivo)}">${ICO.wa}<span>${botCfg() ? "Abrir WhatsApp" : "Citar por WhatsApp"}</span></button><a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar</span></a>` : `<span class="hz-sub">Sin teléfono: cite en la visita o por llamada a otro número</span>`}
-                  <button class="hz-btn" data-citok="${esc(p.id)}" data-mot="${esc(x.motivo)}">${ICO.cal}<span>Solo agendar</span></button>
+                  <button class="hz-btn" data-citok="${esc(p.id)}" data-mot="${esc(x.motivo)}">${ICO.ok}<span>Citado</span></button>
                 </div></article>`; }).join("") + (prop.length > 60 ? `<p class="hz-help">y ${prop.length - 60} más: aparecerán al citar a estos.</p>` : "")
             : `<p class="hz-empty">No hay niños por citar ahora.</p>`);
           const guardar = (id, mot, wa) => {
             const p = Store.list().find((x) => x.id === id), sel = cb.querySelector(`[data-slot="${CSS.escape(id)}"]`);
             if (!p || !sel || !sel.value) { toast("Elija un turno."); return; }
             const [date, hora] = sel.value.split("|");
-            if (wa) { const tel = telOf(p.phone1); const a = document.createElement("a"); a.href = "https://wa.me/" + (tel.length === 9 ? "51" + tel : tel) + "?text=" + encodeURIComponent(mensaje(p, date, hora, mot, cfg)); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
-            p.citaProg = { date, hora, motivo: mot, at: t, via: wa ? "whatsapp" : "agenda" }; Store.save(p);
-            planMemo = null; pendMemo = null; infoMemo = null;
-            toast("Citado para el " + diaTxt(date) + " a las " + hora); if (wa) setTimeout(() => citador(), 600); else avisoCita(p, () => citador());
+            if (wa) { proponer(p, date, hora, mot, true); toast("WhatsApp realizado: marque «Citado» cuando confirme"); setTimeout(() => citador(), 600); return; }
+            if (!citado(p, date, hora, mot)) return; avisoCita(p, () => citador());
           };
           cb.querySelectorAll("[data-citwa]").forEach((b) => b.addEventListener("click", () => guardar(b.dataset.citwa, b.dataset.mot, true)));
           const viaBot = async (id, mot, btn) => {
@@ -4099,7 +4139,7 @@ const HBFua = (() => {
             if (!p || !sel || !sel.value) { toast("Elija un turno."); return false; }
             const [date, hora] = sel.value.split("|");
             if (btn) { btn.disabled = true; btn.textContent = "Enviando…"; }
-            try { await botEnviar(p, date, hora, mot, cfg); p.citaProg = { date, hora, motivo: mot, at: t, via: "bot" }; Store.save(p); return true; }
+            try { await botEnviar(p, date, hora, mot, cfg); proponer(p, date, hora, mot, false, "bot"); return true; }
             catch (e) { toast("No se envió a " + (HBFua.splitName(p.name).nombres || p.name) + ": " + e.message); if (btn) { btn.disabled = false; btn.textContent = "Enviar por el bot"; } return false; }
           };
           cb.querySelectorAll("[data-citbot]").forEach((b) => b.addEventListener("click", async () => { if (await viaBot(b.dataset.citbot, b.dataset.mot, b)) { planMemo = null; pendMemo = null; infoMemo = null; toast("Cita enviada por el bot"); citador(); } }));
@@ -4112,6 +4152,8 @@ const HBFua = (() => {
             planMemo = null; pendMemo = null; infoMemo = null; toast(ok + " citas enviadas por el bot"); citador();
           };
           cb.querySelectorAll("[data-citok]").forEach((b) => b.addEventListener("click", () => guardar(b.dataset.citok, b.dataset.mot, false)));
+          cb.querySelectorAll("[data-ctdo]").forEach((b) => b.addEventListener("click", () => { const x = Store.list().find((y) => y.id === b.dataset.ctdo); if (!x || !x.citaProp) return; const c = x.citaProp; if (c.date < t || !turnoLibre(c.date, c.hora, x.id)) { agendar(x.id, () => citador("citar")); return; } if (citado(x, c.date, c.hora, c.motivo)) citador("citar"); }));
+          cb.querySelectorAll("[data-ag2]").forEach((b) => b.addEventListener("click", () => agendar(b.dataset.ag2, () => citador("citar"))));
           if ($("cad-go")) $("cad-go").onclick = () => {
             const n = +$("cad-n").value || 10, cola = [];
             prop.forEach((x) => {
@@ -4372,7 +4414,7 @@ const HBFua = (() => {
       const x = infoMapa().M.get(p.id); if (!x || !x.g) { const pe = pend(p.id); return pe ? `<small class="sev-txt">Pendiente: ${esc(pe[0])}${pe.length > 1 ? " y " + (pe.length - 1) + " más" : ""}</small>` : ""; }
       const I = x.I, E = estadoCita(I), nx = I.n >= 6 ? "completó las 6 entregas" : "le toca SF" + (I.n + 1), tl = infoMapa().tlm.has(p.id) ? " · telemonitoreo hoy" : "";
       const pe = pend(p.id);
-      return `<small class="${E.cls === "late" ? "sev-txt" : ""}">${p.citaProg && p.citaProg.date >= C.today() ? `<b>Cita ${esc(diaTxt(p.citaProg.date))}${p.citaProg.hora ? " " + esc(p.citaProg.hora) : ""}</b> · ` : ""}${x.g === "an" ? "Anemia" : "Preventivo"} · ${esc(nx)} · ${esc(E.txt)}${esc(tl)}</small>${pe ? `<small class="sev-txt">Pendiente: ${esc(pe[0])}${pe.length > 1 ? " y " + (pe.length - 1) + " más" : ""}</small>` : ""}<span class="hz-agbtn" role="button" tabindex="0" data-agendar="${esc(p.id)}">${ICO.cal}${p.citaProg && p.citaProg.date >= C.today() ? "Cambiar cita" : "Agendar cita"}</span>`;
+      return `<small class="${E.cls === "late" ? "sev-txt" : ""}">${p.citaProg && p.citaProg.date >= C.today() ? `<b>Cita ${esc(diaTxt(p.citaProg.date))}${p.citaProg.hora ? " " + esc(p.citaProg.hora) : ""}</b> · ` : ""}${x.g === "an" ? "Anemia" : "Preventivo"} · ${esc(nx)} · ${esc(E.txt)}${esc(tl)}</small>${pe ? `<small class="sev-txt">Pendiente: ${esc(pe[0])}${pe.length > 1 ? " y " + (pe.length - 1) + " más" : ""}</small>` : ""}${p.citaProp && !(p.citaProg && p.citaProg.date >= C.today()) ? `<small class="hz-wa-ok">✓ WhatsApp realizado · propuesta ${esc(diaTxt(p.citaProp.date))} ${esc(p.citaProp.hora || "")} · falta «Citado»</small>` : ""}<span class="hz-agbtn" role="button" tabindex="0" data-agendar="${esc(p.id)}">${ICO.cal}${p.citaProg && p.citaProg.date >= C.today() ? "Cambiar cita" : p.citaProp ? "Marcar citado" : "Agendar cita"}</span>`;
     }
 
     function sfAband() { const G = porSF(); sfTab = (G.an.aband || []).length ? "an" : "pr"; sfChip = "aband"; sfModal(); }
@@ -4391,7 +4433,8 @@ const HBFua = (() => {
         ${progLinea(p)}
         ${p.citaProg && p.citaProg.date <= C.today() && p.citaProg.asistio === undefined ? `<div class="hz-acts">${asisBtns(p).replace(/data-asis=/g, "data-asisf=")}</div>` : ""}
         ${llamadaLinea(p)}
-        <div class="hz-acts"><button class="hz-btn" data-progf="cita" data-id="${esc(p.id)}">${ICO.cal}<span>${p.citaProg && p.citaProg.date >= C.today() ? "Cambiar cita" : "Citar"}</span></button><button class="hz-btn" data-progf="visita" data-id="${esc(p.id)}">${ICO.home}<span>${p.visitaProg && p.visitaProg.date >= C.today() ? "Cambiar visita" : "Programar visita"}</span></button></div>
+        ${p.citaProp && !(p.citaProg && p.citaProg.date >= C.today()) ? `<div class="hz-acts"><button class="hz-btn hz-ok" data-ctdof="${esc(p.id)}">${ICO.ok}<span>Citado</span></button><button class="hz-btn" data-agendar="${esc(p.id)}">${ICO.cal}<span>Cambiar turno</span></button></div>` : ""}
+        <div class="hz-acts"><button class="hz-btn" data-progf="cita" data-id="${esc(p.id)}">${ICO.wa}<span>${p.citaProg && p.citaProg.date >= C.today() ? "Cambiar cita" : p.citaProp ? "Ver envío" : "Enviar cita por WhatsApp"}</span></button><button class="hz-btn" data-progf="visita" data-id="${esc(p.id)}">${ICO.home}<span>${p.visitaProg && p.visitaProg.date >= C.today() ? "Cambiar visita" : "Programar visita"}</span></button></div>
         <div class="hz-acts">${telsOf(p.phone1 + " " + (p.phone2 || "")).map((t) => `<button class="hz-btn" data-tel="${esc(t)}" data-nom="${esc(p.name)}">${ICO.tel}<span>${esc(t)}</span></button>`).join("") || `<span class="hz-sub">Sin teléfono registrado</span>`}${p.address ? `<a class="hz-btn" href="${esc(mapsUrl(p.address))}" target="_blank" rel="noopener">${ICO.pin}<span>Ver en Google Maps</span></a>` : ""}</div>
         ${S.length ? `<p>Hb registradas: ${S.map((h) => C.f1(h.v) + (h.date ? " (" + fmtDate(h.date) + ")" : "")).join(" → ")} g/dL</p>` : ""}
         ${c ? `<p class="muted">${[c.inicio ? "Inicio: " + fmtDate(c.inicio) : "", c.episodios && c.episodios.length > 1 ? c.episodios.length + " episodios de anemia" : "", c.entregas && c.entregas.length ? c.entregas.length + " entregas (última " + fmtDate(c.entregas[c.entregas.length - 1]) + ")" : "",
@@ -4556,7 +4599,7 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita, marcarAsistencia };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita, marcarAsistencia, citadoDesdeFicha };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -6519,7 +6562,7 @@ const HBFua = (() => {
   }
   $("imp-cuadro").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onFile(f); });
   $("imp-add").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onUnirFile(f); });
-  document.addEventListener("click", (e) => { const m = e.target && e.target.closest && e.target.closest("[data-maps]"); const af = !m && e.target && e.target.closest && e.target.closest("[data-asisf]"); if (af) { e.preventDefault(); e.stopPropagation(); Cuadro.marcarAsistencia(af.dataset.id, af.dataset.asisf === "si" ? true : af.dataset.asisf === "no" ? false : null, () => { closeModal(); render(false); }); return; } const ag = !m && e.target && e.target.closest && e.target.closest("[data-agendar]"); if (ag) { e.preventDefault(); e.stopPropagation(); Cuadro.agendar(ag.dataset.agendar, null); return; } const pf = !m && e.target && e.target.closest && e.target.closest("[data-progf]"); if (pf) { e.preventDefault(); e.stopPropagation(); Cuadro.progDialog(pf.dataset.id, pf.dataset.progf, null); return; } const tl = !m && e.target && e.target.closest && e.target.closest("[data-tel]"); if (tl) { e.preventDefault(); e.stopPropagation(); Cuadro.contactar(tl.dataset.tel, tl.dataset.nom); return; } if (!m) return; e.preventDefault(); e.stopPropagation(); Cuadro.abrirMapa(m.dataset.maps); }, true);
+  document.addEventListener("click", (e) => { const m = e.target && e.target.closest && e.target.closest("[data-maps]"); const cf = !m && e.target && e.target.closest && e.target.closest("[data-ctdof]"); if (cf) { e.preventDefault(); e.stopPropagation(); Cuadro.citadoDesdeFicha(cf.dataset.ctdof); return; } const af = !m && e.target && e.target.closest && e.target.closest("[data-asisf]"); if (af) { e.preventDefault(); e.stopPropagation(); Cuadro.marcarAsistencia(af.dataset.id, af.dataset.asisf === "si" ? true : af.dataset.asisf === "no" ? false : null, () => { closeModal(); render(false); }); return; } const ag = !m && e.target && e.target.closest && e.target.closest("[data-agendar]"); if (ag) { e.preventDefault(); e.stopPropagation(); Cuadro.agendar(ag.dataset.agendar, null); return; } const pf = !m && e.target && e.target.closest && e.target.closest("[data-progf]"); if (pf) { e.preventDefault(); e.stopPropagation(); Cuadro.progDialog(pf.dataset.id, pf.dataset.progf, null); return; } const tl = !m && e.target && e.target.closest && e.target.closest("[data-tel]"); if (tl) { e.preventDefault(); e.stopPropagation(); Cuadro.contactar(tl.dataset.tel, tl.dataset.nom); return; } if (!m) return; e.preventDefault(); e.stopPropagation(); Cuadro.abrirMapa(m.dataset.maps); }, true);
   document.addEventListener("change", (e) => {
     if (!e.target) return;
     if (e.target.dataset && e.target.dataset.qf) { const k = e.target.dataset.qf; qF = Object.assign({}, qF, { [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }); const sm = $("qf-sum"); if (sm) sm.textContent = Cuadro.resumenFiltros(qF); const cb = document.querySelector("[data-act=qf-clear]"); if (cb) cb.disabled = !Cuadro.nFiltros(qF); const i2 = $("q"), full2 = i2 && i2.dataset.q === "full"; listLimit = 40; $("q-res").innerHTML = resultsHtml(full2 ? listLimit : 6, full2); return; }

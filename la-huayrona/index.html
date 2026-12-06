@@ -809,6 +809,10 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-agbtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-tab b svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-agday { font-weight: 700; margin: 10px 0 4px; }
+.hz-dias { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: thin; }
+.hz-dia { flex: 0 0 auto; min-width: 74px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+.hz-dia b { font-size: 15px; } .hz-dia small { font-size: 11.5px; color: var(--muted); font-weight: 600; } .hz-dia .hz-dia-e { color: #128c3f; }
+.hz-dia[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); } .hz-dia[aria-selected="true"] small { color: var(--accent-ink); }
 .hz-res .hz-hora { color: #128c3f; }
 .hz-wa-ok { display: flex; gap: 6px; align-items: flex-start; color: #128c3f; font-size: 14px; margin: 4px 0; } .hz-wa-ok svg { width: 16px; height: 16px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2.4; }
 .hz-pasos { margin: 6px 0 10px; padding-left: 20px; font-size: 13.5px; color: var(--muted); } .hz-pasos li { margin: 2px 0; }
@@ -3997,20 +4001,29 @@ const HBFua = (() => {
         $("av-ok").onclick = () => (volver ? volver() : closeModal());
       });
     }
+    // Barra para elegir un día de atención (con turnos libres y envíos pendientes)
+    function barraDias(libres, sel, attr, extra) {
+      const dias = []; libres.forEach((l) => { const g = dias.find((x) => x.d === l.date); g ? g.n++ : dias.push({ d: l.date, n: 1 }); });
+      return { dias, html: `<div class="hz-dias" role="tablist">${dias.map((g) => { const e = extra ? extra(g.d) : 0; const w = diaTxt(g.d).split(" ");
+        return `<button role="tab" class="hz-dia" ${attr}="${g.d}" aria-selected="${g.d === sel}"><b>${esc(w[0].replace(/^./, (c) => c.toUpperCase()) + " " + (+g.d.slice(8)))}</b><small>${g.n} libres</small>${e ? `<small class="hz-dia-e">${e} esperan</small>` : ""}</button>`; }).join("")}</div>` };
+    }
+    let agDia = {};
     function agendar(id, volver) {
       const p = Store.list().find((x) => x.id === id); if (!p) return;
       const cfg = citCfg(), t = C.today(), libres = turnos(cfg, p.id), tel = telOf(p.phone1), cur = p.citaProg && p.citaProg.date >= t ? p.citaProg : null, pr = propVigente(p);
       const dias = []; libres.forEach((l) => { const g = dias.find((x) => x.d === l.date); g ? g.h.push(l.hora) : dias.push({ d: l.date, h: [l.hora] }); });
       const pref = pr && pr.date >= t && turnoLibre(pr.date, pr.hora, p.id) ? pr.date + "|" + pr.hora : "";
       let sel = pref ? pref.split("|") : null;
+      let dSel = agDia[id] && dias.some((g) => g.d === agDia[id]) ? agDia[id] : sel ? sel[0] : dias.length ? dias[0].d : "";
+      const bar = barraDias(libres, dSel, "data-agd");
       abrirHoja(`<div class="hz-head"><h2>Cita de ${esc(HBFua.splitName(p.name).nombres || p.name)}</h2></div>
         <p><b>${esc(p.name)}</b><br><span class="hz-meta">${esc([p.dni ? "DNI " + p.dni : "sin DNI", p.hc ? "HC " + p.hc : "", tel ? "Cel. " + tel : "sin teléfono"].filter(Boolean).join(" · "))}</span></p>
         ${cur ? `<p class="hz-prog-l"><b>Citado: ${esc(largo(cur.date))} a las ${esc(horaTxt12(cur.hora || ""))}</b>${feriado(cur.date, cfg) ? ` <span class="sev-txt">(cae en feriado: reprograme)</span>` : ""}</p>` : ""}
         ${lineaProp(p)}
         <ol class="hz-pasos"><li><b>Elija el turno</b> y envíe el mensaje por WhatsApp: queda «Realizado» y el turno se reserva 24 horas (nadie más puede recibir ese turno por WhatsApp).</li><li>Cuando la mamá confirme, pulse <b>Citado</b>: recién se agenda en el calendario.</li></ol>
         <label class="field"><span>Motivo</span><input id="ag-m" value="${esc((pr && pr.motivo) || (cur && cur.motivo) || motivoDe(p))}"></label>
-        <h3 class="hz-sec">Turnos libres</h3>
-        ${dias.length ? dias.map((g) => `<p class="hz-agday">${esc(largo(g.d))} <small class="hz-sub">${g.h.length} libres</small> <button class="hz-mini" data-hl="${g.d}">Copiar horarios de este día</button></p><div class="hz-slots">${g.h.map((h) => `<button class="hz-slot" data-sl="${g.d}|${h}" aria-pressed="${pref === g.d + "|" + h}">${esc(h)}</button>`).join("")}</div>`).join("")
+        <h3 class="hz-sec">Elija el día</h3>
+        ${dias.length ? bar.html + dias.filter((g) => g.d === dSel).map((g) => `<p class="hz-agday">${esc(largo(g.d))} <small class="hz-sub">${g.h.length} libres</small> <button class="hz-mini" data-hl="${g.d}">Copiar horarios de este día</button></p><div class="hz-slots">${g.h.map((h) => `<button class="hz-slot" data-sl="${g.d}|${h}" aria-pressed="${pref === g.d + "|" + h}">${esc(h)}</button>`).join("")}</div>`).join("")
           : `<p class="hz-empty">No hay turnos libres en las próximas ${cfg.semanas} semanas. Amplíe el horario en el Asistente de citas.</p>`}
         <p class="hz-help" id="ag-sel">${sel ? "Turno: <b>" + esc(largo(sel[0]) + " a las " + horaTxt12(sel[1])) + "</b>" : "Toque un horario."}</p>
         <div class="actions">${tel ? `<button class="btn${pr ? "" : " primary"}" id="ag-wa" ${sel ? "" : "disabled"}>${ICO.wa} ${pr ? "Reenviar por WhatsApp" : "Enviar por WhatsApp"}</button><button class="btn" id="ag-ya" ${sel ? "" : "disabled"}>Ya se lo envié</button>` : ""}<button class="btn${pr || !tel ? " primary" : ""}" id="ag-ok" ${sel ? "" : "disabled"}>${ICO.ok} Citado</button></div>
@@ -4029,6 +4042,7 @@ const HBFua = (() => {
         if ($("ag-dp")) $("ag-dp").onclick = () => { delete p.citaProp; Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Envío quitado"); render(false); agendar(id, volver); };
         $("ag-otra").onclick = () => progDialog(id, "cita", () => agendar(id, volver), true);
         body.querySelectorAll("[data-hl]").forEach((b) => b.addEventListener("click", () => horariosHoja(b.dataset.hl, p, () => agendar(id, volver))));
+        body.querySelectorAll("[data-agd]").forEach((b) => b.addEventListener("click", () => { agDia[id] = b.dataset.agd; agendar(id, volver); }));
         $("ag-cal").onclick = () => citador("cal");
         $("ag-no").onclick = () => (volver ? volver() : closeModal());
       });
@@ -4139,7 +4153,7 @@ const HBFua = (() => {
         $("ep-q").oninput = () => { const q = $("ep-q").value.trim(); if (!q) { pinta(sug, "Sugeridos: los más urgentes sin cita"); return; } pinta(Store.list().filter((p) => !p.example && buscaOk(p, q, false)).slice(0, 12), ""); };
       });
     }
-    let citTab = "citar";
+    let citTab = "citar", citDia = "";
     let botSyncAt = 0;
     function citador(tab) {
       if (tab) citTab = tab;
@@ -4164,23 +4178,28 @@ const HBFua = (() => {
         if (citTab === "citar") {
           // propuesta: el niño más urgente toma el primer turno libre
           // los turnos ya propuestos a otra mamá van al final, para no ofrecer el mismo dos veces
-          const prop0 = new Set(Store.list().filter((x) => propVigente(x)).map((x) => x.citaProp.date + "|" + x.citaProp.hora));
-          const libresP = libres.filter((l) => !prop0.has(l.date + "|" + l.hora)).concat(libres.filter((l) => prop0.has(l.date + "|" + l.hora)));
-          const esperan = Store.list().filter((x) => !x.example && propVigente(x) && !(x.citaProg && x.citaProg.date >= t)).sort((a, b) => (a.citaProp.enviado < b.citaProp.enviado ? -1 : 1));
+          const esperanT = Store.list().filter((x) => !x.example && propVigente(x) && !(x.citaProg && x.citaProg.date >= t)).sort((a, b) => ((a.citaProp.date + a.citaProp.hora) < (b.citaProp.date + b.citaProp.hora) ? -1 : 1));
+          const espDia = (d) => esperanT.filter((x) => x.citaProp.date === d).length;
+          const diasL = []; libres.forEach((l) => { if (!diasL.includes(l.date)) diasL.push(l.date); });
+          if (!diasL.includes(citDia)) citDia = diasL[0] || "";
+          const bar = barraDias(libres, citDia, "data-ctd", espDia);
+          const libresP = libres.filter((l) => l.date === citDia);
+          const esperan = esperanT.filter((x) => x.citaProp.date === citDia || x.citaProp.date < t || !turnoLibre(x.citaProp.date, x.citaProp.hora, x.id));
           const prop = cand.filter((x) => !propVigente(x.p)).map((x, i) => Object.assign({}, x, { slot: libresP[i] || null }));
           const conTel = prop.filter((x) => x.slot && telOf(x.p.phone1)).length;
-          cb.innerHTML = (esperan.length ? `<h3 class="hz-sec">WhatsApp realizado: esperan respuesta (${esperan.length})</h3><p class="hz-help">Cada turno queda reservado 24 horas desde el envío; si no marca «Citado», se libera para otro niño.</p>` + esperan.map((x) => `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(x.id)}">${esc(x.name)}</button><small class="muted">${esc([x.dni ? "DNI " + x.dni : "", "propuesta " + diaTxt(x.citaProp.date) + " " + (x.citaProp.hora || ""), "enviado " + horaTxt(x.citaProp.enviado)].filter(Boolean).join(" · "))}</small>${x.citaProp.date < t || !turnoLibre(x.citaProp.date, x.citaProp.hora, x.id) ? `<small class="sev-txt">Elija otro turno</small>` : ""}</span><span class="hz-acts" style="margin:0"><button class="hz-btn hz-ok" data-ctdo="${esc(x.id)}">${ICO.ok}<span>Citado</span></button><button class="hz-btn" data-ag2="${esc(x.id)}">Otro turno</button></span></div>`).join("") : "") +
-            (libres.length ? `<p class="hz-help">${libres.length} turnos libres en las próximas ${cfg.semanas} semanas. Primero los más urgentes.</p>` : `<p class="hz-empty">No quedan turnos libres. Amplíe el horario en «Horario».</p>`) +
+          cb.innerHTML = (diasL.length ? `<h3 class="hz-sec" style="margin-top:4px">Elija el día para citar</h3>` + bar.html + `<p class="hz-help"><b>${esc(largo(citDia).replace(/^./, (c) => c.toUpperCase()))}</b>: ${libresP.length} turnos libres${espDia(citDia) ? " · " + espDia(citDia) + " esperan respuesta" : ""}. <button class="hz-mini" id="ct-hl">Copiar horarios libres de este día</button></p>` : "") +
+            (esperan.length ? `<h3 class="hz-sec">WhatsApp realizado: esperan respuesta (${esperan.length})</h3><p class="hz-help">Cada turno queda reservado 24 horas desde el envío; si no marca «Citado», se libera para otro niño.</p>` + esperan.map((x) => `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(x.id)}">${esc(x.name)}</button><small class="muted">${esc([x.dni ? "DNI " + x.dni : "", "propuesta " + diaTxt(x.citaProp.date) + " " + (x.citaProp.hora || ""), "enviado " + horaTxt(x.citaProp.enviado)].filter(Boolean).join(" · "))}</small>${x.citaProp.date < t || !turnoLibre(x.citaProp.date, x.citaProp.hora, x.id) ? `<small class="sev-txt">Elija otro turno</small>` : ""}</span><span class="hz-acts" style="margin:0"><button class="hz-btn hz-ok" data-ctdo="${esc(x.id)}">${ICO.ok}<span>Citado</span></button><button class="hz-btn" data-ag2="${esc(x.id)}">Otro turno</button></span></div>`).join("") : "") +
+            (libres.length ? `<h3 class="hz-sec">Niños por citar el ${esc(diaTxt(citDia))}</h3><p class="hz-help">Primero los más urgentes; cada uno ya tiene asignado un turno libre de ese día.</p>` : `<p class="hz-empty">No quedan turnos libres. Amplíe el horario en «Horario».</p>`) +
             (conTel ? `<div class="hz-cadbar"><div class="hz-row hz-botbar"><label class="field" style="flex:0 0 110px"><span>Cuántos</span><select id="cad-n">${[5, 10, 15, 20, 30].filter((n, i) => i === 0 || n <= conTel).map((n) => `<option value="${n}" ${n === 10 ? "selected" : ""}>${Math.min(n, conTel)}</option>`).join("")}</select></label><button class="btn primary" id="cad-go">${ICO.wa} Citar en cadena</button></div><p class="hz-help">La app le abre WhatsApp con el mensaje listo, niño por niño. Usted pulsa enviar, vuelve a la app y ya está el siguiente.</p></div>` : "") +
             (botCfg() && conTel ? `<div class="hz-row hz-botbar"><label class="field" style="flex:0 0 120px"><span>Cuántos</span><select id="ct-n">${[5, 10, 20, 30].filter((n) => n <= Math.max(5, conTel)).map((n) => `<option ${n === 10 ? "selected" : ""}>${Math.min(n, conTel)}</option>`).join("")}</select></label><button class="btn primary" id="ct-all">Enviar por el bot a los primeros</button></div><p class="hz-help">El bot envía la plantilla aprobada y responde solo a «SÍ» o «otro día». Las respuestas llegan a la Agenda.</p>` : "") +
             (prop.length ? prop.slice(0, 60).map((x) => { const p = x.p, tel = telOf(p.phone1), sl = x.slot;
-              const opts = libres.slice(0, 120).map((l) => `<option value="${l.date}|${l.hora}" ${sl && l.date === sl.date && l.hora === sl.hora ? "selected" : ""}>${esc(diaTxt(l.date) + " · " + l.hora)}</option>`).join("");
+              const opts = libresP.map((l) => `<option value="${l.date}|${l.hora}" ${sl && l.date === sl.date && l.hora === sl.hora ? "selected" : ""}>${esc(diaTxt(l.date) + " · " + l.hora)}</option>`).join("");
               return `<article class="hz-pc hz-${estadoCita(x.I).cls}">
                 <div class="hz-pc-top"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button>${x.I.n ? `<span class="hz-chip">SF${Math.min(x.I.n, 6)}</span>` : ""}</div>
                 <p class="hz-why">Para ${esc(x.motivo)}</p>
                 <p class="hz-st"><span class="hz-dot"></span>${esc(estadoCita(x.I).txt)}</p>
                 ${llamadaLinea(p)}
-                <label class="field" style="margin-top:6px"><span>Turno</span><select data-slot="${esc(p.id)}">${sl ? "" : `<option value="">Sin turno libre</option>`}${opts}</select></label>
+                <label class="field" style="margin-top:6px"><span>Turno</span><select data-slot="${esc(p.id)}">${sl ? "" : `<option value="">Elija hora (este día ya está lleno de propuestas)</option>`}${opts}</select></label>
                 <div class="hz-acts">
                   ${tel && botCfg() ? `<button class="hz-btn hz-wa" data-citbot="${esc(p.id)}" data-mot="${esc(x.motivo)}">${ICO.wa}<span>Enviar por el bot</span></button>` : ""}
                   ${tel ? `<button class="hz-btn${botCfg() ? "" : " hz-wa"}" data-citwa="${esc(p.id)}" data-mot="${esc(x.motivo)}">${ICO.wa}<span>${botCfg() ? "Abrir WhatsApp" : "Citar por WhatsApp"}</span></button><a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar</span></a>` : `<span class="hz-sub">Sin teléfono: cite en la visita o por llamada a otro número</span>`}
@@ -4216,6 +4235,8 @@ const HBFua = (() => {
           cb.querySelectorAll("[data-citok]").forEach((b) => b.addEventListener("click", () => guardar(b.dataset.citok, b.dataset.mot, false)));
           cb.querySelectorAll("[data-ctdo]").forEach((b) => b.addEventListener("click", () => { const x = Store.list().find((y) => y.id === b.dataset.ctdo); if (!x || !x.citaProp) return; const c = x.citaProp; if (c.date < t || !turnoLibre(c.date, c.hora, x.id)) { agendar(x.id, () => citador("citar")); return; } if (citado(x, c.date, c.hora, c.motivo)) citador("citar"); }));
           cb.querySelectorAll("[data-ag2]").forEach((b) => b.addEventListener("click", () => agendar(b.dataset.ag2, () => citador("citar"))));
+          cb.querySelectorAll("[data-ctd]").forEach((b) => b.addEventListener("click", () => { citDia = b.dataset.ctd; citador("citar"); }));
+          if ($("ct-hl")) $("ct-hl").onclick = () => horariosHoja(citDia, null, () => citador("citar"));
           if ($("cad-go")) $("cad-go").onclick = () => {
             const n = +$("cad-n").value || 10, cola = [];
             prop.forEach((x) => {

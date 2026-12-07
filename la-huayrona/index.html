@@ -3817,7 +3817,7 @@ const HBFua = (() => {
       })));
       return Array.from(M.values()).sort((a, b) => a.k - b.k);
     }
-    const nomCompleto = (p) => { const n = HBFua.splitName(p.name); return [n.nombres, n.apP, n.apM].filter(Boolean).join(" ") || p.name; };
+    const nomCompleto = (p) => { if (/\bRN\b/i.test(p.name) || !/,/.test(p.name)) return p.name; const n = HBFua.splitName(p.name); return [n.nombres, n.apP, n.apM].filter(Boolean).join(" ") || p.name; };
     const nomDni = (p) => nomCompleto(p) + (p.dni ? " (DNI " + p.dni + ")" : "");
     // Mensaje de cita: se envía al programarla
     function mensaje(p, date, hora, motivo, cfg) {
@@ -4076,6 +4076,56 @@ const HBFua = (() => {
       const sel = calDia && calDia.slice(0, 7) === calMes ? calDia : (citas[t] ? t : pendM || Object.keys(citas).filter((d) => d >= t).sort()[0] || (calMes === t.slice(0, 7) ? t : null)); calDia = "";
       if (sel) diaEn($("cal-dia"), sel);
     }
+    /* ---- Recordatorio en cadena a los citados de un día ---- */
+    function cuandoTxt(d) { const n = C.daysBetween(C.today(), d); return n === 0 ? "hoy " + largo(d) : n === 1 ? "mañana " + largo(d) : "el " + largo(d); }
+    function mensajeRecordatorio(p, cfg) {
+      const c = p.citaProg;
+      return "Buen día. Le saluda el " + cfg.medico + " del " + cfg.lugar + ". " +
+        "Le recordamos que su niño(a) " + nomDni(p) + " tiene cita " + cuandoTxt(c.date) + (c.hora ? " a las " + horaTxt12(c.hora).replace(/\.$/, "") + "." : "") + (c.motivo ? " para " + c.motivo : "") + ". " +
+        "No olvide llevar el DNI y el carné CRED del niño(a). Al ingresar al establecimiento, acuda directo al " + cfg.consultorio + " y pregunte por el " + cfg.medico + ". " +
+        "Si no podrá asistir, avísenos por este medio para darle otro turno. ¡Le esperamos!";
+    }
+    const citadosDia = (d) => Store.list().filter((p) => !p.example && p.citaProg && p.citaProg.date === d && p.citaProg.asistio === undefined).sort((a, b) => ((a.citaProg.hora || "99") < (b.citaProg.hora || "99") ? -1 : 1));
+    function recordatorios(d, volver) {
+      const L = citadosDia(d), conTel = L.filter((p) => telOf(p.phone1)), pend = conTel.filter((p) => !p.citaProg.recordado), sinTel = L.length - conTel.length;
+      if (!L.length) { toast("No hay citados para el " + largo(d) + "."); return; }
+      const cfg = citCfg();
+      abrirHoja(`<div class="hz-head"><h2>Recordatorio · ${esc(largo(d))}</h2></div>
+        <p class="hz-help">${L.length} citados: ${conTel.length} con WhatsApp${sinTel ? ", " + sinTel + " sin teléfono" : ""}. ${conTel.length - pend.length ? (conTel.length - pend.length) + " ya recibieron recordatorio." : ""}</p>
+        <p class="hz-help">Ejemplo del mensaje:</p>
+        <div class="hz-msg">${esc(mensajeRecordatorio(conTel[0] || L[0], cfg))}</div>
+        <div class="actions">${pend.length ? `<button class="btn primary" id="rc-go">${ICO.wa} Enviar a los ${pend.length} que faltan</button>` : ""}${conTel.length - pend.length ? `<button class="btn${pend.length ? "" : " primary"}" id="rc-all">Enviar a todos otra vez (${conTel.length})</button>` : ""}<button class="btn" id="rc-no">Volver</button></div>`, () => {
+        const go = (lista) => cadenaRec(lista.map((p) => ({ id: p.id, est: "" })), 0, d, volver);
+        if ($("rc-go")) $("rc-go").onclick = () => go(pend);
+        if ($("rc-all")) $("rc-all").onclick = () => go(conTel);
+        $("rc-no").onclick = () => (volver ? volver() : closeModal());
+      });
+    }
+    function cadenaRec(cola, i, d, volver) {
+      const cfg = citCfg(), ok = cola.filter((c) => c.est === "ok").length;
+      if (i >= cola.length) {
+        abrirHoja(`<div class="hz-head"><h2>Recordatorios enviados</h2></div><p class="hz-big-tel">${ok} de ${cola.length}</p>
+          <p class="hz-help">Quedan marcados como «recordado» en la Agenda y en el calendario del ${esc(largo(d))}.</p>
+          <div class="actions"><button class="btn primary" id="rc-ok">Listo</button></div>`, () => { $("rc-ok").onclick = () => (volver ? volver() : closeModal()); });
+        return;
+      }
+      const c = cola[i], p = Store.list().find((x) => x.id === c.id);
+      if (!p || !p.citaProg || p.citaProg.date !== d) { c.est = "salto"; cadenaRec(cola, i + 1, d, volver); return; }
+      const tel = telOf(p.phone1), txt = mensajeRecordatorio(p, cfg), ant = i > 0 ? cola[i - 1] : null, antP = ant && ant.est === "ok" ? Store.list().find((x) => x.id === ant.id) : null;
+      abrirHoja(`<div class="hz-head"><h2>Recordatorio en cadena</h2>
+          <div class="hz-prog"><span>${i + 1} de ${cola.length}</span><span class="hz-bar"><i style="width:${Math.round(i / cola.length * 100)}%"></i></span><span>${ok} enviados</span></div></div>
+        ${antP ? `<p class="hz-help">✓ Recordatorio enviado a ${esc(HBFua.splitName(antP.name).nombres || antP.name)}. <button class="hz-name" id="rc-undo" style="font-size:13.5px">No se envió, deshacer</button></p>` : ""}
+        <article class="hz-pc hz-ok"><div class="hz-pc-top"><b style="font-size:17px">${esc(p.name)}</b></div>
+          <p class="hz-st">${esc(p.citaProg.hora || "")} · ${esc(p.citaProg.motivo || "")}</p><p class="hz-meta">${esc(p.dni ? "DNI " + p.dni + " · " : "")}WhatsApp ${esc(tel)}</p></article>
+        <button class="btn primary hz-cadwa" id="rc-wa">${ICO.wa} Abrir WhatsApp y enviar</button>
+        <div class="actions" style="margin-top:10px"><button class="btn" id="rc-skip">Saltar</button><button class="btn" id="rc-fin">Terminar</button></div>
+        <p class="hz-help">Envíe el mensaje en WhatsApp y vuelva a esta app: el siguiente ya estará listo.</p>`, () => {
+        $("rc-wa").onclick = () => { waTexto(tel, txt); c.prev = p.citaProg.recordado || null; p.citaProg.recordado = ahora(); Store.save(p); c.est = "ok"; setTimeout(() => cadenaRec(cola, i + 1, d, volver), 700); };
+        $("rc-skip").onclick = () => { c.est = "salto"; cadenaRec(cola, i + 1, d, volver); };
+        $("rc-fin").onclick = () => { cola.slice(i).forEach((x) => { if (!x.est) x.est = "salto"; }); cadenaRec(cola, cola.length, d, volver); };
+        if ($("rc-undo")) $("rc-undo").onclick = () => { if (ant.prev) antP.citaProg.recordado = ant.prev; else delete antP.citaProg.recordado; Store.save(antP); ant.est = ""; cadenaRec(cola, i - 1, d, volver); };
+      });
+    }
     /* ---- Mensaje con los horarios libres de un día ---- */
     function horasLibres(d, cfg, exceptId) {
       if (!atiende(d, cfg) || d < C.today()) return [];
@@ -4112,15 +4162,16 @@ const HBFua = (() => {
       const hs = at && !f ? horasDia(cfg) : []; Object.keys(porH).forEach((h) => { if (!hs.includes(h)) hs.push(h); }); hs.sort();
       const nLib = horasLibres(d, cfg).length;
       box.innerHTML = `<h3 class="hz-sec">${esc(largo(d))}${f ? ` · <span class="sev-txt">${esc(f)}: no se atiende</span>` : !at ? " · no es día de atención" : ` · ${L.length} de ${horasDia(cfg).length} turnos ocupados`}</h3>` +
-        (nLib ? `<div class="actions" style="margin:0 0 6px"><button class="btn" id="cal-hl">Copiar mensaje con los ${nLib} horarios libres</button></div>` : "") +
+        ((nLib || (d >= t && citadosDia(d).length)) ? `<div class="actions" style="margin:0 0 6px">${d >= t && citadosDia(d).length ? `<button class="btn primary" id="cal-rec">${ICO.wa} Recordatorio a los ${citadosDia(d).length} citados</button>` : ""}${nLib ? `<button class="btn" id="cal-hl">Copiar mensaje con los ${nLib} horarios libres</button>` : ""}</div>` : "") +
         (hs.length ? hs.map((h) => { const ps = porH[h] || [];
-          return ps.length ? ps.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(h)}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="muted">${esc([p.dni ? "DNI " + p.dni : "", p.citaProg.motivo || "", p.citaProg.confirmada ? "confirmó" : ""].filter(Boolean).join(" · "))}</small>${f ? `<small class="sev-txt">Cae en feriado: reprograme</small>` : ""}${d <= t ? `<span class="hz-acts" style="margin-top:4px">${asisBtns(p)}</span>` : ""}</span>${d >= t ? `<button class="hz-btn" data-ag="${esc(p.id)}">Cambiar</button>` : `<span></span>`}</div>`).join("")
+          return ps.length ? ps.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(h)}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="muted">${esc([p.dni ? "DNI " + p.dni : "", p.citaProg.motivo || "", p.citaProg.confirmada ? "confirmó" : "", p.citaProg.recordado ? "recordado ✓" : ""].filter(Boolean).join(" · "))}</small>${f ? `<small class="sev-txt">Cae en feriado: reprograme</small>` : ""}${d <= t ? `<span class="hz-acts" style="margin-top:4px">${asisBtns(p)}</span>` : ""}</span>${d >= t ? `<button class="hz-btn" data-ag="${esc(p.id)}">Cambiar</button>` : `<span></span>`}</div>`).join("")
             : R[h] ? `<div class="hz-agrow hz-res"><span class="hz-hora">${esc(h)}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(R[h].id)}">${esc(R[h].name)}</button><small class="hz-wa-ok" style="margin:0">Reservado por WhatsApp · esperando respuesta</small></span><button class="hz-btn hz-ok" data-ctres="${esc(R[h].id)}">${ICO.ok}<span>Citado</span></button></div>`
             : `<div class="hz-agrow"><span class="hz-hora">${esc(h)}</span><span class="hz-agn hz-sub">Libre</span>${d > t ? `<button class="hz-btn" data-libre="${d}|${h}">Agendar aquí</button>` : ""}</div>`; }).join("")
           : `<p class="hz-empty">Sin turnos este día.</p>`);
       box.querySelectorAll("[data-act='open']").forEach((b) => b.addEventListener("click", () => closeModal()));
       box.querySelectorAll("[data-ag]").forEach((b) => b.addEventListener("click", () => agendar(b.dataset.ag, () => citador("cal"))));
       enlazarAsis(box, () => { calDia = d; citador("cal"); });
+      if ($("cal-rec")) $("cal-rec").onclick = () => recordatorios(d, () => { calDia = d; citador("cal"); });
       if ($("cal-hl")) $("cal-hl").onclick = () => horariosHoja(d, null, () => { calDia = d; citador("cal"); });
       box.querySelectorAll("[data-ctres]").forEach((b) => b.addEventListener("click", () => { const x = Store.list().find((y) => y.id === b.dataset.ctres); if (x && x.citaProp && citado(x, x.citaProp.date, x.citaProp.hora, x.citaProp.motivo)) { calDia = d; citador("cal"); } }));
       box.querySelectorAll("[data-libre]").forEach((b) => b.addEventListener("click", () => { const [dd, hh] = b.dataset.libre.split("|"); elegirPaciente(dd, hh); }));
@@ -4258,11 +4309,13 @@ const HBFua = (() => {
             (porMarcar.length ? `<h3 class="hz-sec">Marcar asistencia (${porMarcar.length})</h3><p class="hz-help">Citas de hoy y de los últimos 30 días. Si marca «No asistió», se abre WhatsApp con un mensaje que pregunta el motivo y ofrece reprogramar.</p>` + porMarcar.map((p) => `<div class="hz-agrow" style="grid-template-columns:54px 1fr"><span class="hz-hora">${esc(p.citaProg.date === t ? p.citaProg.hora || "hoy" : fmtDate(p.citaProg.date).slice(0, 5))}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="muted">${esc([p.dni ? "DNI " + p.dni : "", diaTxt(p.citaProg.date) + (p.citaProg.hora ? " " + p.citaProg.hora : "")].filter(Boolean).join(" · "))}</small><span class="hz-acts" style="margin-top:4px">${asisBtns(p)}</span></span></div>`).join("") : "") +
             (pide.length ? `<h3 class="hz-sec" style="color:var(--sev)">Para atender (${pide.length})</h3>` + pide.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(p.citaProg.hora || "—")}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="sev-txt">${esc(feriado(p.citaProg.date, cfg) ? "Su cita del " + largo(p.citaProg.date) + " cae en feriado (" + feriado(p.citaProg.date, cfg) + ")" : p.citaProg.fallo ? "No se entregó el mensaje: " + p.citaProg.fallo : "Pide otro día: «" + p.citaProg.pideOtro + "»")}</small></span><button class="hz-btn" data-reprog="${esc(p.id)}">Reprogramar</button></div>`).join("") : "") +
             (dias.length ? dias.map((d) => { const L = por[d].sort((a, b) => ((a.citaProg.hora || "99") < (b.citaProg.hora || "99") ? -1 : 1)), conf = L.filter((p) => p.citaProg.confirmada).length;
-            return `<h3 class="hz-sec">${esc(largo(d))} · ${L.length} ${L.length === 1 ? "niño" : "niños"} · ${conf} confirmaron</h3>` + L.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(p.citaProg.hora || "—")}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="muted">${esc(p.citaProg.motivo || "")}${p.phone1 ? " · " + esc(p.phone1) : ""}</small></span><label class="check"><input type="checkbox" data-conf="${esc(p.id)}" ${p.citaProg.confirmada ? "checked" : ""}> Confirmó${p.citaProg.via === "bot" ? " (bot)" : ""}</label></div>`).join(""); }).join("")
+            const rec = L.filter((p) => p.citaProg.recordado).length;
+            return `<h3 class="hz-sec">${esc(largo(d))} · ${L.length} ${L.length === 1 ? "niño" : "niños"} · ${conf} confirmaron${rec ? " · " + rec + " recordados" : ""}</h3><div class="actions" style="margin:0 0 6px"><button class="btn" data-rec="${d}">${ICO.wa} Enviar recordatorio a los citados de este día</button></div>` + L.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(p.citaProg.hora || "—")}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button><small class="muted">${esc(p.citaProg.motivo || "")}${p.phone1 ? " · " + esc(p.phone1) : ""}${p.citaProg.recordado ? " · recordado ✓" : ""}</small></span><label class="check"><input type="checkbox" data-conf="${esc(p.id)}" ${p.citaProg.confirmada ? "checked" : ""}> Confirmó${p.citaProg.via === "bot" ? " (bot)" : ""}</label></div>`).join(""); }).join("")
             : `<p class="hz-empty">Todavía no hay citas en los días de atención.</p>`);
           if ($("ct-sync")) $("ct-sync").onclick = async () => { try { await botSync(false); citador("agenda"); } catch (e) { toast("No se pudo conectar con el bot: " + e.message); } };
           cb.querySelectorAll("[data-reprog]").forEach((b) => b.addEventListener("click", () => progDialog(b.dataset.reprog, "cita", () => citador("agenda"))));
           enlazarAsis(cb, () => citador("agenda"));
+          cb.querySelectorAll("[data-rec]").forEach((b) => b.addEventListener("click", () => recordatorios(b.dataset.rec, () => citador("agenda"))));
           cb.querySelectorAll("[data-conf]").forEach((c) => c.addEventListener("change", () => { const p = Store.list().find((x) => x.id === c.dataset.conf); if (!p || !p.citaProg) return; p.citaProg.confirmada = c.checked; Store.save(p); }));
         } else {
           const dd = [[1, "Lun"], [2, "Mar"], [3, "Mié"], [4, "Jue"], [5, "Vie"], [6, "Sáb"]];

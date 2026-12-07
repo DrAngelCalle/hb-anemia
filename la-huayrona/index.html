@@ -809,6 +809,12 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-agbtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-tab b svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-agday { font-weight: 700; margin: 10px 0 4px; }
+.hz-cp h2 { font-size: 16px; margin: 0 0 6px; }
+.hz-cp-cita { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px; } .hz-cp-cita b { display: flex; align-items: center; gap: 6px; font-size: 17px; } .hz-cp-cita small { color: var(--muted); font-size: 13.5px; } .hz-cp-cita svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; vertical-align: -3px; margin-right: 4px; }
+.hz-pd { list-style: none; margin: 0 0 8px; padding: 0; } .hz-pd li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); } .hz-pd label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; flex: 1; } .hz-pd input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); flex: none; } .hz-pd span { display: flex; flex-direction: column; } .hz-pd small { color: var(--muted); font-size: 12px; }
+.hz-pdt { font-style: normal; } .hz-pd-done .hz-pdt { text-decoration: line-through; color: var(--muted); }
+.hz-pdadd { display: flex; gap: 8px; } .hz-pdadd input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.hz-pd-auto { margin-top: 10px; font-size: 14px; } .hz-pd-auto summary { cursor: pointer; color: var(--muted); font-weight: 600; } .hz-pd-auto ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
 .hz-dias { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: thin; }
 .hz-dia { flex: 0 0 auto; min-width: 74px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
 .hz-dia b { font-size: 15px; } .hz-dia small { font-size: 11.5px; color: var(--muted); font-weight: 600; } .hz-dia .hz-dia-e { color: #128c3f; }
@@ -4487,6 +4493,7 @@ const HBFua = (() => {
     function pendientes() {
       if (pendMemo && Date.now() - pendMemo.at < 3000) return pendMemo.M;
       const t = C.today(), M = new Map(), add = (p, txt) => { const a = M.get(p.id) || []; if (!a.includes(txt)) a.push(txt); M.set(p.id, a); };
+      Store.list().forEach((p) => { if (!p.example) (p.pendientes || []).forEach((x) => { if (!x.done) add(p, "Nota: " + x.txt); }); });
       const P = planCache(t), Hc = hechoGet(t), N = { citar: "Llamar o citar", tlm: "Telemonitoreo", visita: "Visita" };
       Object.keys(N).forEach((k) => P[k].forEach((x) => { if (!(Hc.ids[k] || []).includes(x.p.id)) add(x.p, N[k] + ": " + x.why); }));
       const L = seguimiento();
@@ -4559,6 +4566,33 @@ const HBFua = (() => {
     function hdr() { const L = seguimiento(), R = L.resumen; return { txt: `<b>${R.total}</b> niños en seguimiento`, pace: R.alDia + " al día · " + L.venc.length + " con acciones vencidas · " + L.semana.length + " para esta semana", frac: R.total ? R.alDia / R.total : 0 }; }
 
     /* ---------- Ficha: datos del cuadro y estado de seguimiento ---------- */
+    /* ---- Tarjeta superior de la ficha: cita y pendientes del niño ---- */
+    function citaPend(p) {
+      if (!p || p.example || (!isChild(p) && !p.cuadro)) return "";
+      const t = C.today(), c = p.citaProg, pr = propVigente(p), auto = (pendientes().get(p.id) || []).filter((x) => !/^Nota: /.test(x));
+      let cita;
+      if (c && c.date >= t) cita = `<p class="hz-cp-cita"><b>${ICO.cal}${esc(largo(c.date).replace(/^./, (x) => x.toUpperCase()))}${c.hora ? " · " + esc(horaTxt12(c.hora)) : ""}</b><small>${esc([c.motivo || "", c.confirmada ? "confirmó" : "", c.recordado ? "recordado" : ""].filter(Boolean).join(" · "))}</small></p>
+          ${c.date === t && c.asistio === undefined ? `<div class="hz-acts">${asisBtns(p).replace(/data-asis=/g, "data-asisf=")}</div>` : ""}<div class="hz-acts"><button class="hz-btn" data-agendar="${esc(p.id)}">${ICO.cal}<span>Cambiar cita</span></button></div>`;
+      else if (c && c.asistio === undefined && C.daysBetween(c.date, t) <= 30) cita = `<p class="hz-cp-cita"><b>${ICO.cal}Tenía cita el ${esc(diaTxt(c.date))}${c.hora ? " " + esc(c.hora) : ""}</b><small>Marque si asistió</small></p><div class="hz-acts">${asisBtns(p).replace(/data-asis=/g, "data-asisf=")}<button class="hz-btn" data-agendar="${esc(p.id)}">${ICO.cal}<span>Nueva cita</span></button></div>`;
+      else if (pr) cita = `${lineaProp(p)}<div class="hz-acts"><button class="hz-btn hz-ok" data-ctdof="${esc(p.id)}">${ICO.ok}<span>Citado</span></button><button class="hz-btn" data-agendar="${esc(p.id)}">${ICO.cal}<span>Cambiar turno</span></button></div>`;
+      else cita = `<p class="hz-cp-cita hz-sub">${ICO.cal}Sin cita programada${c && c.date < t ? " · última: " + esc(diaTxt(c.date)) + (c.asistio === true ? " (asistió)" : c.asistio === false ? " (no asistió)" : "") : ""}</p><div class="hz-acts"><button class="hz-btn hz-wa" data-agendar="${esc(p.id)}">${ICO.cal}<span>Agendar cita</span></button></div>`;
+      const L = (p.pendientes || []).slice().sort((a, b) => (a.done === b.done ? (a.at < b.at ? -1 : 1) : a.done ? 1 : -1));
+      return `<section class="card hz-cp" aria-label="Cita y pendientes">
+        <h2>Cita y pendientes</h2>${cita}
+        <h3 class="hz-sec" style="margin-top:14px">Pendientes del niño</h3>
+        ${L.length ? `<ul class="hz-pd">${L.map((x) => `<li class="${x.done ? "hz-pd-done" : ""}"><label><input type="checkbox" data-pdchk="${esc(x.id)}" data-pid="${esc(p.id)}" ${x.done ? "checked" : ""}><span><i class="hz-pdt">${esc(x.txt)}</i><small>${esc(x.done ? "hecho " + horaTxt(x.doneAt) : "anotado " + horaTxt(x.at))}</small></span></label><button class="hz-mini" data-pddel="${esc(x.id)}" data-pid="${esc(p.id)}" aria-label="Borrar">Borrar</button></li>`).join("")}</ul>` : `<p class="hz-help">Sin pendientes anotados.</p>`}
+        <div class="hz-pdadd"><input id="pd-in" placeholder="Ej.: traer resultado de Hb, falta vacuna, llamar al papá" maxlength="160" autocomplete="off"><button class="btn" data-pdadd="${esc(p.id)}">Agregar</button></div>
+        ${auto.length ? `<details class="hz-pd-auto"><summary>La app detectó ${auto.length} ${auto.length === 1 ? "pendiente" : "pendientes"}</summary><ul>${auto.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}
+      </section>`;
+    }
+    function pendAccion(kind, pid, xid) {
+      const p = Store.list().find((x) => x.id === pid); if (!p) return;
+      p.pendientes = p.pendientes || [];
+      if (kind === "add") { const inp = document.getElementById("pd-in"), txt = inp ? inp.value.trim() : ""; if (!txt) { toast("Escriba el pendiente."); if (inp) inp.focus(); return; } p.pendientes.push({ id: "pd" + Date.now().toString(36), txt, at: ahora(), done: false }); toast("Pendiente anotado"); }
+      else if (kind === "chk") { const x = p.pendientes.find((y) => y.id === xid); if (x) { x.done = !x.done; x.doneAt = x.done ? ahora() : null; } }
+      else if (kind === "del") { p.pendientes = p.pendientes.filter((y) => y.id !== xid); toast("Pendiente borrado"); }
+      Store.save(p); pendMemo = null;
+    }
     function fichaCard(p) {
       if (!C.prof().cuadro || (!isChild(p) && !p.cuadro)) return "";
       const c = p.cuadro, S = hbSeries(p);
@@ -4735,7 +4769,7 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita, marcarAsistencia, citadoDesdeFicha };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita, marcarAsistencia, citadoDesdeFicha, citaPend, pendAccion };
   })();
 
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -5978,7 +6012,7 @@ const HBFua = (() => {
     return `<section class="idstrip" aria-label="Identificación del paciente">
       <div class="idtxt"><b>${esc(p.name || "Sin nombre")}</b><span>${p.dni ? "DNI " + esc(p.dni) : "Sin DNI"}${p.hc ? " · HC " + esc(p.hc) : ""}</span>${m ? `<span>Madre: ${esc(p.madreNombre || "—")}${p.madreDni ? " · DNI " + esc(p.madreDni) : ""}</span>` : ""}</div>
       <div class="idacts"><button class="btn small" data-act="historia">Historia (PDF)</button></div>
-    </section>`;
+    </section>${typeof Cuadro !== "undefined" && C.prof().cuadro ? Cuadro.citaPend(p) : ""}`;
   }
   // Prepara la foto del DNI para la lectura (1600 px, sin guardarla)
   function shrink(file, max, q) {
@@ -6698,7 +6732,7 @@ const HBFua = (() => {
   }
   $("imp-cuadro").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onFile(f); });
   $("imp-add").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) Cuadro.onUnirFile(f); });
-  document.addEventListener("click", (e) => { const m = e.target && e.target.closest && e.target.closest("[data-maps]"); const cf = !m && e.target && e.target.closest && e.target.closest("[data-ctdof]"); if (cf) { e.preventDefault(); e.stopPropagation(); Cuadro.citadoDesdeFicha(cf.dataset.ctdof); return; } const af = !m && e.target && e.target.closest && e.target.closest("[data-asisf]"); if (af) { e.preventDefault(); e.stopPropagation(); Cuadro.marcarAsistencia(af.dataset.id, af.dataset.asisf === "si" ? true : af.dataset.asisf === "no" ? false : null, () => { closeModal(); render(false); }); return; } const ag = !m && e.target && e.target.closest && e.target.closest("[data-agendar]"); if (ag) { e.preventDefault(); e.stopPropagation(); Cuadro.agendar(ag.dataset.agendar, null); return; } const pf = !m && e.target && e.target.closest && e.target.closest("[data-progf]"); if (pf) { e.preventDefault(); e.stopPropagation(); Cuadro.progDialog(pf.dataset.id, pf.dataset.progf, null); return; } const tl = !m && e.target && e.target.closest && e.target.closest("[data-tel]"); if (tl) { e.preventDefault(); e.stopPropagation(); Cuadro.contactar(tl.dataset.tel, tl.dataset.nom); return; } if (!m) return; e.preventDefault(); e.stopPropagation(); Cuadro.abrirMapa(m.dataset.maps); }, true);
+  document.addEventListener("click", (e) => { const m = e.target && e.target.closest && e.target.closest("[data-maps]"); const pd = !m && e.target && e.target.closest && e.target.closest("[data-pdadd],[data-pdchk],[data-pddel]"); if (pd) { if (!pd.matches("input")) e.preventDefault(); e.stopPropagation(); if (pd.dataset.pdadd) Cuadro.pendAccion("add", pd.dataset.pdadd); else if (pd.dataset.pdchk) Cuadro.pendAccion("chk", pd.dataset.pid, pd.dataset.pdchk); else Cuadro.pendAccion("del", pd.dataset.pid, pd.dataset.pddel); setTimeout(() => render(false), 0); return; } const cf = !m && e.target && e.target.closest && e.target.closest("[data-ctdof]"); if (cf) { e.preventDefault(); e.stopPropagation(); Cuadro.citadoDesdeFicha(cf.dataset.ctdof); return; } const af = !m && e.target && e.target.closest && e.target.closest("[data-asisf]"); if (af) { e.preventDefault(); e.stopPropagation(); Cuadro.marcarAsistencia(af.dataset.id, af.dataset.asisf === "si" ? true : af.dataset.asisf === "no" ? false : null, () => { closeModal(); render(false); }); return; } const ag = !m && e.target && e.target.closest && e.target.closest("[data-agendar]"); if (ag) { e.preventDefault(); e.stopPropagation(); Cuadro.agendar(ag.dataset.agendar, null); return; } const pf = !m && e.target && e.target.closest && e.target.closest("[data-progf]"); if (pf) { e.preventDefault(); e.stopPropagation(); Cuadro.progDialog(pf.dataset.id, pf.dataset.progf, null); return; } const tl = !m && e.target && e.target.closest && e.target.closest("[data-tel]"); if (tl) { e.preventDefault(); e.stopPropagation(); Cuadro.contactar(tl.dataset.tel, tl.dataset.nom); return; } if (!m) return; e.preventDefault(); e.stopPropagation(); Cuadro.abrirMapa(m.dataset.maps); }, true);
   document.addEventListener("change", (e) => {
     if (!e.target) return;
     if (e.target.dataset && e.target.dataset.qf) { const k = e.target.dataset.qf; qF = Object.assign({}, qF, { [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }); const sm = $("qf-sum"); if (sm) sm.textContent = Cuadro.resumenFiltros(qF); const cb = document.querySelector("[data-act=qf-clear]"); if (cb) cb.disabled = !Cuadro.nFiltros(qF); const i2 = $("q"), full2 = i2 && i2.dataset.q === "full"; listLimit = 40; $("q-res").innerHTML = resultsHtml(full2 ? listLimit : 6, full2); return; }

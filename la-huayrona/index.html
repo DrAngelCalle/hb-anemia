@@ -809,6 +809,9 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-agbtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-tab b svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-agday { font-weight: 700; margin: 10px 0 4px; }
+.hz-twchk { width: 22px; height: 22px; accent-color: var(--accent); margin: 2px 0 0; }
+.hz-tw-done .hz-name { text-decoration: line-through; opacity: .6; } .hz-twpick { cursor: pointer; }
+.hz-cd small.hz-cdw { color: #128c3f; font-size: 10px; }
 .hz-nt { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; padding: 2px 6px; border-radius: 8px; border: 1px solid var(--line); margin-left: 6px; vertical-align: middle; } .hz-nt svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-nrow { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
 .hz-cp h2 { font-size: 16px; margin: 0 0 6px; }
@@ -4075,7 +4078,8 @@ const HBFua = (() => {
       for (let i = 1; i <= nDias; i++) {
         const d = calMes + "-" + String(i).padStart(2, "0"), f = feriado(d, cfg), n = (citas[d] || []).length, at = cfg.dias.includes(dow(d));
         const cls = f ? "hz-fer" : !at ? "hz-off" : n >= hs.length ? "hz-full" : n ? "hz-some" : "";
-        celdas += `<button class="hz-cd ${cls}${d === t ? " hz-hoy" : ""}${d < t ? " hz-past" : ""}" data-cd="${d}"><b>${i}</b><small>${f ? "Feriado" : at ? n + "/" + hs.length : n ? n + " citas" : ""}</small></button>`;
+        const nw = (trabajo()[d] || []).length;
+        celdas += `<button class="hz-cd ${cls}${d === t ? " hz-hoy" : ""}${d < t ? " hz-past" : ""}" data-cd="${d}"><b>${i}</b><small>${f ? "Feriado" : at ? n + "/" + hs.length : n ? n + " citas" : ""}</small>${nw ? `<small class="hz-cdw">${nw} lista</small>` : ""}</button>`;
       }
       const prevM = new Date(y, m - 2, 1), nextM = new Date(y, m, 1), ym = (dt) => dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0");
       cb.innerHTML = `<div class="hz-day"><button class="hz-ib" id="cal-p" aria-label="Mes anterior">‹</button><b class="hz-dl" style="justify-content:center">${esc(MESES_N[m - 1].replace(/^./, (c) => c.toUpperCase()) + " " + y)}</b><button class="hz-ib" id="cal-n" aria-label="Mes siguiente">›</button></div>
@@ -4167,6 +4171,38 @@ const HBFua = (() => {
         $("hl-no").onclick = () => (volver ? volver() : closeModal());
       });
     }
+    /* ---- Lista de trabajo del día (pacientes que el médico elige para ese día) ---- */
+    const trabajo = () => Store.meta().trabajo || {};
+    const trabajoDia = (d) => (trabajo()[d] || []).filter((x) => Store.list().some((p) => p.id === x.id));
+    function trabajoSet(d, L) { const T = Object.assign({}, trabajo()); if (L.length) T[d] = L; else delete T[d]; const t = C.today(); Object.keys(T).forEach((k) => { if (C.daysBetween(k, t) > 60) delete T[k]; }); Store.setMeta("trabajo", T); }
+    function trabajoHtml(d) {
+      const L = trabajoDia(d), t = C.today();
+      const fila = (x) => { const p = Store.list().find((y) => y.id === x.id), pe = (pendientes().get(p.id) || []);
+        return `<div class="hz-agrow hz-tw${x.done ? " hz-tw-done" : ""}" style="grid-template-columns:28px 1fr auto"><input type="checkbox" class="hz-twchk" data-twchk="${esc(p.id)}" ${x.done ? "checked" : ""} aria-label="Hecho"><span class="hz-agn"><span class="hz-nrow"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button>${nt(p.id)}</span><small class="muted">${esc([p.dni ? "DNI " + p.dni : "", p.phone1 || "", p.citaProg && p.citaProg.date >= t ? "cita " + diaTxt(p.citaProg.date) + " " + (p.citaProg.hora || "") : ""].filter(Boolean).join(" · "))}</small>${x.nota ? `<small>${esc(x.nota)}</small>` : ""}${pe.length ? `<small class="sev-txt">${esc(pe[0])}${pe.length > 1 ? " y " + (pe.length - 1) + " más" : ""}</small>` : ""}<span class="hz-acts" style="margin:6px 0 0">${telOf(p.phone1) ? `<button class="hz-btn" data-twc="${esc(p.id)}">${ICO.wa}<span>Contactar</span></button>` : ""}<button class="hz-btn" data-ag="${esc(p.id)}">${ICO.cal}<span>Cita</span></button><button class="hz-mini" data-twdel="${esc(p.id)}">Quitar</button></span></span></div>`; };
+      return `<h3 class="hz-sec" style="margin-top:14px">Lista de trabajo del día (${L.length})${L.length ? " · " + L.filter((x) => x.done).length + " hechos" : ""}</h3>
+        <p class="hz-help">Pacientes que usted elige para trabajar este día (llamar, citar, visitar, revisar). No ocupan turnos.</p>
+        ${L.map(fila).join("")}
+        <div class="actions" style="margin-top:6px"><button class="btn primary" id="tw-add">+ Agregar pacientes a la lista</button></div>`;
+    }
+    function trabajoPicker(d, volver) {
+      const t = C.today(), ya = new Set(trabajoDia(d).map((x) => x.id)), sel = new Set();
+      const sug = candidatos().map((x) => x.p).filter((p) => !ya.has(p.id)).slice(0, 15);
+      abrirHoja(`<div class="hz-head"><h2>Agregar a la lista del ${esc(largo(d))}</h2>
+          <input class="hz-q" id="tw-q" type="search" placeholder="Buscar por DNI, nombre, HC, teléfono o dirección" autocomplete="off"></div>
+        <div id="tw-r"></div>
+        <label class="field" style="margin-top:8px"><span>Nota para todos (opcional)</span><input id="tw-n" placeholder="Ej.: visita domiciliaria, llamar para Hb"></label>
+        <div class="actions" style="margin-top:10px"><button class="btn primary" id="tw-ok" disabled>Agregar 0 pacientes</button><button class="btn" id="tw-no">Volver</button></div>`, () => {
+        const cuenta = () => { $("tw-ok").disabled = !sel.size; $("tw-ok").textContent = "Agregar " + sel.size + (sel.size === 1 ? " paciente" : " pacientes"); };
+        const pinta = (L, tit) => {
+          $("tw-r").innerHTML = (tit ? `<p class="hz-help">${esc(tit)}</p>` : "") + (L.length ? L.map((p) => `<label class="hz-agrow hz-twpick" style="grid-template-columns:28px 1fr"><input type="checkbox" class="hz-twchk" data-twp="${esc(p.id)}" ${sel.has(p.id) ? "checked" : ""} ${ya.has(p.id) ? "disabled checked" : ""}><span class="hz-agn"><b>${esc(p.name)}</b><small class="muted">${esc([p.dni ? "DNI " + p.dni : "sin DNI", p.address ? p.address.slice(0, 40) : "", ya.has(p.id) ? "ya está en la lista" : ""].filter(Boolean).join(" · "))}</small></span></label>`).join("") : `<p class="hz-empty">Sin resultados.</p>`);
+          $("tw-r").querySelectorAll("[data-twp]").forEach((c) => c.addEventListener("change", () => { c.checked ? sel.add(c.dataset.twp) : sel.delete(c.dataset.twp); cuenta(); }));
+        };
+        pinta(sug, "Sugeridos: los más urgentes por citar. Busque arriba para agregar a cualquier otro.");
+        $("tw-q").oninput = () => { const q = $("tw-q").value.trim(); if (!q) { pinta(sug, "Sugeridos: los más urgentes por citar."); return; } pinta(Store.list().filter((p) => !p.example && (buscaOk(p, q, false) || buscaOk(p, q, true))).slice(0, 25), ""); };
+        $("tw-ok").onclick = () => { const nota = $("tw-n").value.trim(); trabajoSet(d, trabajoDia(d).concat(Array.from(sel).map((id) => ({ id, done: false, nota, at: ahora() })))); toast(sel.size + " agregados a la lista del " + diaTxt(d)); volver(); };
+        $("tw-no").onclick = volver;
+      });
+    }
     function diaEn(box, d, mover) {
       const cfg = citCfg(), t = C.today(), f = feriado(d, cfg), at = cfg.dias.includes(dow(d));
       const L = Store.list().filter((p) => !p.example && p.citaProg && p.citaProg.date === d);
@@ -4184,6 +4220,13 @@ const HBFua = (() => {
       box.querySelectorAll("[data-act='open']").forEach((b) => b.addEventListener("click", () => closeModal()));
       box.querySelectorAll("[data-ag]").forEach((b) => b.addEventListener("click", () => agendar(b.dataset.ag, () => citador("cal"))));
       enlazarAsis(box, () => { calDia = d; citador("cal"); });
+      box.insertAdjacentHTML("beforeend", trabajoHtml(d));
+      const vuelve = () => { calDia = d; citador("cal"); };
+      $("tw-add").onclick = () => trabajoPicker(d, vuelve);
+      box.querySelectorAll("[data-twchk]").forEach((c) => c.addEventListener("change", () => { trabajoSet(d, trabajoDia(d).map((x) => (x.id === c.dataset.twchk ? Object.assign({}, x, { done: c.checked }) : x))); vuelve(); }));
+      box.querySelectorAll("[data-twdel]").forEach((b) => b.addEventListener("click", () => { trabajoSet(d, trabajoDia(d).filter((x) => x.id !== b.dataset.twdel)); vuelve(); }));
+      box.querySelectorAll("[data-twc]").forEach((b) => b.addEventListener("click", () => { const p = Store.list().find((y) => y.id === b.dataset.twc); if (p) contactar(telOf(p.phone1), p.name); }));
+      box.querySelectorAll(".hz-tw [data-act='open']").forEach((b) => b.addEventListener("click", () => closeModal()));
       if ($("cal-rec")) $("cal-rec").onclick = () => recordatorios(d, () => { calDia = d; citador("cal"); });
       if ($("cal-hl")) $("cal-hl").onclick = () => horariosHoja(d, null, () => { calDia = d; citador("cal"); });
       box.querySelectorAll("[data-ctres]").forEach((b) => b.addEventListener("click", () => { const x = Store.list().find((y) => y.id === b.dataset.ctres); if (x && x.citaProp && citado(x, x.citaProp.date, x.citaProp.hora, x.citaProp.motivo)) { calDia = d; citador("cal"); } }));
@@ -6393,11 +6436,15 @@ const HBFua = (() => {
   function setRoute(r, push) {
     const next = ROUTES.includes(r) ? r : "inicio";
     if (route === "paciente" && next !== "paciente" && cur) { Store.discardIfEmpty(cur); }
+    if (route !== "paciente" && next === "paciente") { window.__listY = window.scrollY; window.__listQ = q; window.__listR = route; }
+    const volverLista = route === "paciente" && next === window.__listR && window.__listY != null && q === window.__listQ;
+    const lastId = cur && cur.id;
     route = next;
     if (route === "reporte") Store.loadNotes(reportPeriod().key);
     if (push) { try { history.replaceState(null, "", "#" + route); } catch (e) { location.hash = route; } }
     render(false);
-    if (push) window.scrollTo(0, 0);
+    if (volverLista) { const y = window.__listY; const go = () => { window.scrollTo(0, y); const el = lastId && document.querySelector('[data-id="' + (window.CSS && CSS.escape ? CSS.escape(lastId) : lastId) + '"]'); if (el) { const r = el.getBoundingClientRect(); if (r.top < 60 || r.bottom > window.innerHeight - 80) el.scrollIntoView({ block: "center" }); } }; go(); requestAnimationFrame(go); setTimeout(go, 120); }
+    else if (push) window.scrollTo(0, 0);
   }
   function draftToday() {
     if (!cur || (draft && draft.i != null) || (draft && (draft.hb || draft.notes || (draft.dxOtros || []).length))) return;

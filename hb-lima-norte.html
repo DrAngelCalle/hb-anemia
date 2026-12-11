@@ -1347,11 +1347,11 @@ const Clin = (() => {
       bucketOf: (g) => (g === "gest" ? "gest" : g === "rnbp" || g === "lt6" || g === "m6_11" ? "m0" : g === "m12_23" || g === "m24_35" ? "m1" : "fuera") },
     limacentro: { id: "limacentro", name: "HB Lima Centro", org: "DIRIS Lima Centro", appCode: "HBLC",
       sub: "DIRIS Lima Centro · Anemia en menores de 36 meses (énfasis en menores de 12 meses) y gestantes",
-      target: ["rnbp", "lt6", "m6_11", "m12_23", "m24_35", "gest"], targetText: "niñas y niños menores de 36 meses, gestantes, adolescentes mujeres de 12 a 17 años y madres de menores de 3 años", kidsShort: "< 36 meses",
-      goalC: 250, goalS: 51, goalV: 20, goalE: 3, second: "Telemonitoreo", secondTypes: ["Telemonitoreo", "Teleconsulta", "Teleorientación"], secondKey: "tele",
+      target: ["rnbp", "lt6", "m6_11", "m12_23", "m24_35", "gest"], targetText: "niñas y niños menores de 3 años (atención general hasta los 5 años), gestantes, adolescentes mujeres de 12 a 17 años y madres de menores de 3 años", kidsShort: "< 36 meses",
+      goalC: 200, goalS: 50, goalV: 20, goalE: 5, second: "Telemonitoreo", secondTypes: ["Telemonitoreo", "Teleconsulta", "Teleorientación"], secondKey: "tele",
       secondLabel: "Telemonitoreos, teleconsultas y teleorientaciones", secondOne: "telemonitoreo, teleconsulta o teleorientación", secondMany: "telemonitoreos y teleconsultas",
       beneficiarios: true, otrosText: "adolescentes, madres u otros", otrosShort: "Otros",
-      buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["gest", "Gestantes"], ["adol", "Adolescentes mujeres de 12 a 17 años"], ["madre", "Madres de niñas y niños menores de 3 años"], ["fuera", "Fuera de la población objetivo"]],
+      buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["m3", "Niñas y niños de 3 a 4 años (atención general)"], ["gest", "Gestantes"], ["adol", "Adolescentes mujeres de 12 a 17 años"], ["madre", "Madres de niñas y niños menores de 3 años"], ["fuera", "Fuera de la población objetivo"]],
       bucketOf: (g) => (g === "gest" ? "gest" : g === "rnbp" || g === "lt6" || g === "m6_11" ? "m0" : g === "m12_23" || g === "m24_35" ? "m1" : "fuera") }
     ,nutricion: { id: "nutricion", name: "HB Nutrición", org: "DIRIS Lima Centro", appCode: "HBNU", fuaKind: "nutricion", nutricion: true,
       sub: "DIRIS Lima Centro · Atención nutricional de menores de 36 meses (prioridad menores de 12 meses) y gestantes con suplementación preventiva o tratamiento de anemia",
@@ -1381,7 +1381,7 @@ const Clin = (() => {
   /* Grupos beneficiarios (DIRIS Lima Centro): a qué grupo pertenece cada atención.
      kids: fechas de nacimiento de los hijos registrados (vínculo madre-hijo). */
   const BEN = [["trat", "Niños menores de 3 años y gestantes en tratamiento de anemia"], ["prev", "Niños menores de 3 años y gestantes con suplementación preventiva"],
-    ["nino", "Atención general a niños menores de 3 años (FAGA, EDA u otras)"], ["gest", "Atención general a gestantes (ITU u otras)"],
+    ["nino", "Atención general a niños menores de 5 años (FAGA, EDA u otras)"], ["gest", "Atención general a gestantes (ITU u otras)"],
     ["adol", "Adolescentes mujeres de 12 a 17 años"], ["madre", "Madres de niñas y niños menores de 3 años"]];
   const KID36 = ["rnbp", "lt6", "m6_11", "m12_23", "m24_35"];
   function isMadre(p, date, kids) {
@@ -1394,6 +1394,7 @@ const Clin = (() => {
     if (!PROF.beneficiarios || !e || !e.g) return null;
     const g = e.g;
     if (g === "gest" || KID36.includes(g)) return e.motivo === "general" || e.tipo === "otro" || (p && p.tipo === "otro") ? (g === "gest" ? "gest" : "nino") : (e.mode || (p && p.mode)) === "prevention" ? "prev" : "trat";
+    if (g === "m36_59") return "nino";   // de 3 a 4 años: solo atención general (grupo 3, menores de 5 años)
     if (g === "adolF") return "adol";
     if (isMadre(p, e.date, kids)) return "madre";
     return null;
@@ -1482,7 +1483,7 @@ const Clin = (() => {
       evs.forEach((e) => {
         if (!inR(e.date)) return;
         R.atenciones++;
-        const ben = benOf(p, e, KM[p.id]), k = popOf(e.g), b = ben === "adol" || ben === "madre" ? ben : bucketOf(e.g), tgt = PROF.beneficiarios ? !!ben : isTarget(e.g), day = daysBetween(rg.from, e.date) + 1;
+        const ben = benOf(p, e, KM[p.id]), k = popOf(e.g), b = ben === "adol" || ben === "madre" ? ben : ben && e.g === "m36_59" ? "m3" : bucketOf(e.g), tgt = PROF.beneficiarios ? !!ben : isTarget(e.g), day = daysBetween(rg.from, e.date) + 1;
         const dd = R.days[day] || (R.days[day] = { c: 0, v: 0, o: 0 });
         const A = e.type === mainType() ? R.consult : e.type === "Visita domiciliaria" ? R.visit : teleTypes().includes(e.type) ? R.tele : null;
         if (A === R.consult && inR(e.date)) {
@@ -3295,6 +3296,9 @@ const HBFua = (() => {
   let sesD = null;            // borrador: { id?, date, tema, lugar, pob, asist, his, fotos: [{ k, data, nueva }], quitar: [k] }
   const SES_POB = [["Madres y cuidadores de menores de 36 meses y gestantes", "Madres y cuidadores de menores de 36 meses y gestantes"], ["Madres y cuidadores de menores de 36 meses", "Madres y cuidadores de menores de 36 meses"], ["Gestantes", "Gestantes"], ["Adolescentes", "Adolescentes"], ["Población general", "Población general"]];
   const sesPid = (id) => "ses_" + id;
+  // Temas sugeridos: prevención y tratamiento de anemia, y Fenómeno El Niño (se puede escribir cualquier otro)
+  const SES_TEMAS = ["Prevención de la anemia: alimentos ricos en hierro", "Tratamiento de la anemia: cómo dar el hierro y sus efectos", "Suplementación preventiva con hierro en niños y gestantes",
+    "Lavado de manos y consumo de agua segura", "Fenómeno El Niño: prevención de EDA y enfermedades por agua", "Fenómeno El Niño: prevención del dengue", "Fenómeno El Niño: alimentación y cuidado del niño en emergencias"];
   function sesBlank() { return { date: C.today(), tema: "", lugar: "", pob: SES_POB[0][0], asist: "", his: "C0009", fotos: [], quitar: [] }; }
   function sesNew() { sesD = sesBlank(); setRoute("sesiones", true); }
   async function sesEdit(id) {
@@ -3312,7 +3316,8 @@ const HBFua = (() => {
     <section class="card" id="ses-form"><h2>${d.id ? "Editar sesión educativa del " + fmtDate(d.date) : "Registrar sesión educativa"}</h2>
       <div class="grid">
         ${f("date", "Fecha", `type="date" max="${C.today()}"`)}
-        ${f("tema", "Tema", 'placeholder="Ej.: Alimentos ricos en hierro" autocomplete="off"')}
+        ${f("tema", "Tema", 'placeholder="Ej.: Alimentos ricos en hierro" autocomplete="off" list="ses-temas"')}
+        <datalist id="ses-temas">${SES_TEMAS.map((t) => `<option value="${esc(t)}">`).join("")}</datalist>
         ${f("lugar", "Lugar donde se impartió", 'placeholder="Ej.: Sala de espera del EE.SS., comedor popular, I.E. N.° 123" autocomplete="off"')}
         <label class="field" for="sd-pob"><span>Dirigida a</span>${sel("sd-pob", 'data-sd="pob"', d.pob, SES_POB.some(([v]) => v === d.pob) ? SES_POB : SES_POB.concat([[d.pob, d.pob]]))}</label>
         ${f("asist", "N.° de participantes", 'type="number" inputmode="numeric" min="0" step="1"')}
@@ -4417,7 +4422,7 @@ const HBFua = (() => {
       ${body}`;
   }
 
-  const BEN_CORTO = { trat: "Anemia: tratamiento (niños < 3 años y gestantes)", prev: "Anemia: suplementación preventiva (niños < 3 años y gestantes)", nino: "Atención general a niños < 3 años (FAGA, EDA…)",
+  const BEN_CORTO = { trat: "Anemia: tratamiento (niños < 3 años y gestantes)", prev: "Anemia: suplementación preventiva (niños < 3 años y gestantes)", nino: "Atención general a niños < 5 años (FAGA, EDA…)",
     gest: "Atención general a gestantes (ITU…)", adol: "Adolescentes mujeres de 12 a 17 años", madre: "Madres de niños < 3 años" };
   /* ================= Reporte mensual ================= */
   function viewReporte() {
@@ -5480,7 +5485,7 @@ const HBFua = (() => {
       setTimeout(() => autoBak(false), 4000);
       // Metas DIRIS Lima Centro actualizadas (30 nov. 2026): 250 consultas médicas, 51 telemonitoreos, 20 visitas, 3 sesiones.
       // Se aplican una vez; después la persona puede cambiarlas en Informe como siempre.
-      { const g = Store.meta().goals_limacentro; if (C.prof().id === "limacentro" && g && !g.v3) Store.setMeta("goals_limacentro", { v2: true, v3: true }); }
+      { const g = Store.meta().goals_limacentro; if (C.prof().id === "limacentro" && g && !g.v4) Store.setMeta("goals_limacentro", { v2: true, v3: true, v4: true }); }   // metas DIRIS Lima Centro dic. 2026: 200/50/20/5
       if (Store.st.merged) { toast("Se pasaron a su cuenta " + Store.st.merged + " pacientes guardados en este navegador."); Store.st.merged = 0; }
       if (typing()) { stale = true; renderStatus(); } else render(true);
     }, renderStatus);

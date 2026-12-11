@@ -4838,7 +4838,7 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita, marcarAsistencia, citadoDesdeFicha, citaPend, pendAccion, syncApi: { candidatos, citCfg, isChild, abrirHoja, reservaViva, diaTxt, horaTxt12 } };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita, marcarAsistencia, citadoDesdeFicha, citaPend, pendAccion, syncApi: { candidatos, citCfg, isChild, abrirHoja, reservaViva, diaTxt, horaTxt12, planCache } };
   })();
 
 
@@ -4854,8 +4854,8 @@ const HBFua = (() => {
    */
   const HSync = (() => {
     const KEY = "huayrona.sync.v1." + (C.prof().id || "app");
-    const VERSION = 1, BATCH = 200, EVERY_MS = 3 * 60 * 1000;
-    const blank = () => ({ v: VERSION, apiBase: "", deviceId: "", deviceName: "", role: "", refresh: "", access: "", accessExp: 0, cursor: 0, outbox: [], sent: {}, ver: {}, wl: {}, calHash: "", calVer: null, ap: {}, apH: {}, apN: {}, rech: {}, occ: [], occAt: 0, conflicts: [], errors: [], last: 0, lastError: "", paused: false, remoteOnly: 0 });
+    const VERSION = 1, BATCH = 100, EVERY_MS = 3 * 60 * 1000;
+    const blank = () => ({ v: VERSION, apiBase: "", deviceId: "", deviceName: "", role: "", refresh: "", access: "", accessExp: 0, cursor: 0, outbox: [], sent: {}, ver: {}, wl: {}, calHash: "", calVer: null, ap: {}, apH: {}, apN: {}, rech: {}, occ: [], occAt: 0, cnH: {}, conflicts: [], errors: [], last: 0, lastError: "", paused: false, remoteOnly: 0 });
     let S = load(), busy = false, timer = null, status = "off";
     function load() { try { const x = JSON.parse(localStorage.getItem(KEY) || "null"); return x && x.v === VERSION ? Object.assign(blank(), x) : blank(); } catch (e) { return blank(); } }
     function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* almacenamiento lleno: la cola sigue en memoria */ } }
@@ -4895,9 +4895,13 @@ const HBFua = (() => {
       // Tombstones: niños enviados antes que ya no existen en este equipo
       Object.keys(S.sent).forEach((id) => { if (!ids.has(id) && !queued.has(id) && !Store.get(id)) { S.outbox.push({ changeId: uid(), entity: "patient", localId: id, op: "delete", baseVersion: S.ver[id] ?? null, data: {}, h: "deleted" }); n++; } });
       // Lista de trabajo calculada por la app (mismas reglas que el Asistente de citas)
+      // Clave: "<id>" = cita; "<id>|tlm" = telemonitoreo (lista del día calculada por la app)
       const wl = {}; A.candidatos().forEach((x, i) => { if (ids.has(x.p.id)) wl[x.p.id] = { reason: x.motivo, priority: i, dueDate: null }; });
-      Object.keys(wl).forEach((id) => { const h = hash(wl[id]); if (S.wl[id] !== h) { S.outbox.push({ changeId: uid(), entity: "worklist", localId: id, kind: "cita", op: "upsert", data: wl[id], h }); n++; } });
-      Object.keys(S.wl).forEach((id) => { if (!wl[id] && S.wl[id] !== "deleted") { S.outbox.push({ changeId: uid(), entity: "worklist", localId: id, kind: "cita", op: "delete", data: {}, h: "deleted" }); n++; } });
+      (A.planCache(C.today()).tlm || []).forEach((x, i) => { if (ids.has(x.p.id)) wl[x.p.id + "|tlm"] = { reason: x.why, priority: i, dueDate: C.today() }; });
+      const wkind = (k) => (/\|tlm$/.test(k) ? "telemonitoreo" : "cita"), wid = (k) => k.replace(/\|tlm$/, "");
+      const qd = new Set(S.outbox.filter((c) => c.entity === "worklist").map((c) => c.wk));
+      Object.keys(wl).forEach((k) => { const h = hash(wl[k]); if (S.wl[k] !== h && !qd.has(k)) { S.outbox.push({ changeId: uid(), entity: "worklist", localId: wid(k), kind: wkind(k), op: "upsert", data: wl[k], h, wk: k }); n++; } });
+      Object.keys(S.wl).forEach((k) => { if (!wl[k] && S.wl[k] !== "deleted" && !qd.has(k)) { S.outbox.push({ changeId: uid(), entity: "worklist", localId: wid(k), kind: wkind(k), op: "delete", data: {}, h: "deleted", wk: k }); n++; } });
       // Configuración del calendario
       const cfg = A.citCfg(), ch = hash(cfg);
       if (S.calHash !== ch && !S.outbox.some((c) => c.entity === "calendar")) { S.outbox.push({ changeId: uid(), entity: "calendar", op: "upsert", baseVersion: S.calVer, data: cfg, h: ch }); n++; }
@@ -4911,13 +4915,13 @@ const HBFua = (() => {
       let pushed = 0;
       while (S.outbox.length) {
         const batch = S.outbox.slice(0, BATCH);
-        const res = await api("/v1/sync/push", { method: "POST", body: { changes: batch.map(({ h, ...c }) => c) } });
+        const res = await api("/v1/sync/push", { method: "POST", body: { changes: batch.map(({ h, wk, ...c }) => c) } });
         const by = new Map(res.results.map((r) => [r.changeId, r]));
         batch.forEach((c) => {
           const r = by.get(c.changeId); if (!r) return;
           if (r.status === "applied") {
             if (c.entity === "patient") { if (c.op === "delete") { delete S.sent[c.localId]; delete S.ver[c.localId]; } else { S.sent[c.localId] = c.h; S.ver[c.localId] = r.version; } }
-            else if (c.entity === "worklist") { if (c.op === "delete") delete S.wl[c.localId]; else S.wl[c.localId] = c.h; }
+            else if (c.entity === "worklist") { const k = c.wk || c.localId; if (c.op === "delete") delete S.wl[k]; else S.wl[k] = c.h; }
             else if (c.entity === "calendar") { S.calHash = c.h; S.calVer = r.version; }
             pushed++;
           } else if (r.status === "conflict") {
@@ -4935,7 +4939,7 @@ const HBFua = (() => {
     async function pullChanges() {
       let applied = 0, more = true, guard = 0;
       while (more && guard++ < 50) {
-        const r = await api("/v1/sync/pull?since=" + S.cursor + "&limit=500");
+        const r = await api("/v1/sync/pull?since=" + S.cursor + "&limit=200");
         r.items.forEach((it) => {
           if (it.entity === "patient") {
             if (!it.localId) { if (!it.own) S.remoteOnly++; return; }
@@ -4993,11 +4997,41 @@ const HBFua = (() => {
       S.occ.forEach((o) => { if (ocupa(o.date, o.time, exceptId)) out.push(o.date + " " + o.time); });
       return out;
     }
+    function consHtml(p) {
+      if (!enrolled() || !p.dni && !p.hc) return "";
+      const c = p.consWa || {};
+      return `<div class="hz-cons" style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:12px"><b style="font-size:14px">Mensajes automáticos por WhatsApp (piloto simulado)</b>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" data-cns="citas" data-id="${esc(p.id)}" ${c.citas ? "checked" : ""}> Autoriza citas y recordatorios</label>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" data-cns="tlm" data-id="${esc(p.id)}" ${c.tlm ? "checked" : ""}> Autoriza telemonitoreo</label>
+        <small class="muted">Marque solo si la madre, el padre o el apoderado lo autorizó (Ley 29733). Puede retirarlo en cualquier momento.${c.at ? " Registrado el " + esc(c.at) + "." : ""}</small></div>`;
+    }
+    document.addEventListener("change", (e) => {
+      const b = e.target && e.target.closest && e.target.closest("[data-cns]"); if (!b) return;
+      const p = Store.get(b.dataset.id); if (!p) return;
+      p.consWa = Object.assign({}, p.consWa || {}, { [b.dataset.cns]: b.checked, at: C.today() }); Store.save(p);
+      toast(b.checked ? "Autorización registrada" : "Autorización retirada");
+    });
+    const consH = (p) => hash({ c: !!(p.consWa && p.consWa.citas), t: !!(p.consWa && p.consWa.tlm) });
+    async function consents() {
+      let n = 0;
+      for (const p of Store.list()) {
+        if (p.example || !p.consWa || !S.sent[p.id]) continue;
+        const h = consH(p); if (S.cnH[p.id] === h) continue;
+        const prev = S.cnH[p.id + "|v"] || { c: false, t: false }, cur = { c: !!p.consWa.citas, t: !!p.consWa.tlm };
+        for (const [k, scope] of [["c", "whatsapp_citas"], ["t", "whatsapp_telemonitoreo"]]) {
+          if (prev[k] === cur[k] && S.cnH[p.id]) continue;
+          if (!cur[k] && !S.cnH[p.id]) continue; // nunca autorizado: nada que retirar
+          await api("/v1/consents", { method: "POST", body: { localId: p.id, scope, status: cur[k] ? "granted" : "revoked", source: "app " + S.deviceName } });
+        }
+        S.cnH[p.id] = h; S.cnH[p.id + "|v"] = cur; n++; save();
+      }
+      return n;
+    }
     function aviso(p) {
-      const r = enrolled() && S.rech[p.id]; if (!r) return "";
+      const r = enrolled() && S.rech[p.id]; if (!r) return consHtml(p);
       const A = API(), alt = (r.alternatives || []).map((x) => A.diaTxt(x.date) + " " + A.horaTxt12(x.hora || x.time)).join(" · ");
       const msg = r.error === "slot_taken" ? "otro equipo ya ocupó ese turno" : r.error === "invalid_slot" ? "el servidor no acepta ese turno (" + ({ feriado: "feriado", dia_sin_atencion: "día sin atención", fuera_de_horario: "fuera del horario", en_el_pasado: "la hora ya pasó" }[r.reason] || r.reason || "turno no válido") + ")" : r.error === "patient_has_active_appointment" ? "este niño ya tiene otra cita registrada en otro equipo" : r.error;
-      return `<p class="sev-txt" style="margin-top:8px"><b>Reprogramar:</b> la cita del ${esc(A.diaTxt(r.date))} ${esc(r.time)} no se confirmó en el servidor: ${esc(msg)}.${alt ? " Turnos libres: " + esc(alt) + "." : ""}</p><div class="hz-acts"><button class="hz-btn" data-agendar="${esc(p.id)}">Reprogramar</button></div>`;
+      return `<p class="sev-txt" style="margin-top:8px"><b>Reprogramar:</b> la cita del ${esc(A.diaTxt(r.date))} ${esc(r.time)} no se confirmó en el servidor: ${esc(msg)}.${alt ? " Turnos libres: " + esc(alt) + "." : ""}</p><div class="hz-acts"><button class="hz-btn" data-agendar="${esc(p.id)}">Reprogramar</button></div>` + consHtml(p);
     }
     function applyAppt(it) {
       const d = it.data || {}, id = it.localId;
@@ -5054,7 +5088,7 @@ const HBFua = (() => {
     async function refreshOcc() { const r = await api("/v1/slots?from=" + today()); S.occ = r.slots || []; S.occAt = Date.now(); save(); }
     // Tras un cambio de cita en este equipo, se envía al servidor enseguida (si hay conexión)
     let soon = null;
-    function touch(p) { if (!enrolled() || !p || !S.sent[p.id]) return; if (hash(deseada(p)) === (S.apH[p.id] || hash(null))) return; clearTimeout(soon); soon = setTimeout(() => syncNow(false), 1200); }
+    function touch(p) { if (!enrolled() || !p || !S.sent[p.id]) return; if (hash(deseada(p)) === (S.apH[p.id] || hash(null)) && (!p.consWa || S.cnH[p.id] === consH(p))) return; clearTimeout(soon); soon = setTimeout(() => syncNow(false), 1200); }
 
     async function syncNow(manual) {
       if (!enrolled() || busy) return;
@@ -5066,6 +5100,7 @@ const HBFua = (() => {
           enqueue();
           const pushed = await pushOutbox(); let pulled = await pullChanges();
           const citas = await reconcile(); if (citas) pulled += await pullChanges();
+          await consents();
           await refreshOcc();
           S.last = Date.now(); S.lastError = ""; status = "ok"; save();
           if (manual) toast("Sincronizado: " + pushed + " enviados, " + citas + " citas, " + pulled + " recibidos");
@@ -5129,13 +5164,69 @@ const HBFua = (() => {
         ${c.length ? `<h3 class="hz-sec">Conflictos por revisar</h3><p class="hz-help">El mismo dato cambió aquí y en otro equipo. No se pisó nada: elija en la ficha el dato correcto y guárdelo; se enviará como versión nueva.</p>` + c.slice(0, 30).map((x, i) => { const p = x.localId && Store.get(x.localId); return `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><b>${esc(p ? p.name : x.entity)}</b><small class="muted">Aquí: ${esc(x.mine && x.mine.phone ? x.mine.phone : JSON.stringify(x.mine || {}).slice(0, 60))} · Otro equipo: ${esc(x.server && x.server.phone ? x.server.phone : JSON.stringify(x.server || {}).slice(0, 60))}</small></span><span class="hz-acts" style="margin:0">${p ? `<button class="hz-btn" data-act="open" data-id="${esc(p.id)}">Abrir</button>` : ""}<button class="hz-mini" data-syc="${i}">Revisado</button></span></div>`; }).join("") : ""}
         ${Object.keys(S.rech).length ? `<h3 class="hz-sec">Citas por reprogramar</h3>` + Object.keys(S.rech).map((id) => { const p = Store.get(id), r = S.rech[id]; return p ? `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><b>${esc(p.name)}</b><small class="sev-txt">${esc(API().diaTxt(r.date))} ${esc(r.time)}: ${esc(r.error === "slot_taken" ? "turno ocupado en otro equipo" : r.error)}</small></span><button class="hz-btn" data-act="open" data-id="${esc(p.id)}">Abrir</button></div>` : ""; }).join("") : ""}
         ${S.errors.length ? `<h3 class="hz-sec">Últimos errores</h3>` + S.errors.slice(0, 5).map((e) => `<p class="hz-help">${esc(new Date(e.at).toLocaleString())}: ${esc(e.m)}</p>`).join("") : ""}
-        <div class="actions"><button class="btn primary" id="sy-now">Sincronizar ahora</button><button class="btn" id="sy-pause">${S.paused ? "Reanudar" : "Pausar"} sincronización</button><button class="btn" id="m-no">Cerrar</button></div>
+        <div class="actions"><button class="btn primary" id="sy-now">Sincronizar ahora</button><button class="btn" id="sy-auto">Automatización</button><button class="btn" id="sy-pause">${S.paused ? "Reanudar" : "Pausar"} sincronización</button><button class="btn" id="m-no">Cerrar</button></div>
+        ${S.role === "admin" ? `<h3 class="hz-sec">Administración</h3><p class="hz-help">Cree un código de alta de un solo uso (vence en 24 h) para conectar otro equipo o el n8n.</p><div class="hz-row" style="gap:8px;flex-wrap:wrap"><select id="sy-role"><option value="medico">Médico</option><option value="enfermeria">Enfermería</option><option value="lectura">Solo lectura</option><option value="admin">Administrador</option></select><input id="sy-uname" placeholder="Nombre del usuario o equipo" style="flex:1"><button class="btn" id="sy-mk">Crear código</button></div><p class="hz-help" id="sy-codeout"></p>` : ""}
         <div class="actions" style="margin-top:6px"><button class="btn" id="sy-out">Desconectar este equipo</button></div>`, (body) => {
+        if ($("sy-mk")) $("sy-mk").onclick = async () => { try { const r = await api("/v1/admin/enroll-codes", { method: "POST", body: { role: $("sy-role").value, name: $("sy-uname").value.trim() || "Equipo" } }); $("sy-codeout").innerHTML = "Código: <b style='user-select:all'>" + esc(r.code) + "</b> · rol " + esc(r.role || $("sy-role").value) + " · úselo una sola vez en las próximas 24 h."; } catch (e) { $("sy-codeout").textContent = "No se pudo: " + e.message; } };
         $("m-no").onclick = closeModal;
-        $("sy-now").onclick = () => syncNow(true);
+        $("sy-now").onclick = () => syncNow(true); $("sy-auto").onclick = auto;
         $("sy-pause").onclick = () => { S.paused = !S.paused; save(); paint(); panel(); };
         $("sy-out").onclick = () => { if (!confirm("¿Desconectar este equipo del servidor? Los datos del equipo no se borran.")) return; S = blank(); save(); stop(); paint(); closeModal(); toast("Equipo desconectado"); };
         body.querySelectorAll("[data-syc]").forEach((b) => b.addEventListener("click", () => { S.conflicts.splice(+b.dataset.syc, 1); save(); paint(); panel(); }));
+      });
+    }
+
+    /* ---------- Panel AUTOMATIZACIÓN (Etapa 7) ---------- */
+    const KIND = { invitacion: "Invitación a cita", recordatorio: "Recordatorio", falta: "Falta", telemonitoreo: "Telemonitoreo" };
+    const ALK = { alarma: "Señal de alarma", adherencia: "No toma el hierro", molestias: "Refiere molestias", duda: "Consulta para el personal", no_entendido: "No se entendió la respuesta", baja: "Pidió no recibir mensajes", no_entregado: "Mensaje no entregado", sin_turnos: "Sin turnos para lo que pidió" };
+    const EST = { open: "esperando respuesta", closed: "cerrada", handoff: "derivada al personal" };
+    const hhmm = (t) => { const d = new Date(t); return d.toLocaleDateString("es-PE", { day: "numeric", month: "short" }) + " " + d.toTimeString().slice(0, 5); };
+    async function auto() {
+      const A = API();
+      if (!enrolled()) { toast("Primero conecte este equipo al servidor"); panel(); return; }
+      A.abrirHoja(`<div class="hz-head" id="au-panel"><h2>Automatización</h2></div><p class="hz-help">Cargando…</p>`, () => {});
+      let ov;
+      try { ov = await api("/v1/automation/overview"); } catch (e) { A.abrirHoja(`<div class="hz-head"><h2>Automatización</h2></div><p class="hz-help">No se pudo conectar con el servidor (${esc(e.message)}).</p><div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`, () => ($("m-no").onclick = closeModal)); return; }
+      // Una BAJA respondida por WhatsApp retira la autorización también en la ficha
+      ov.alerts.filter((x) => x.kind === "baja" && x.localId).forEach((x) => { const p = Store.get(x.localId); if (p && p.consWa && (p.consWa.citas || p.consWa.tlm)) { p.consWa = { citas: false, tlm: false, at: C.today() }; S.cnH[p.id] = consH(p); S.cnH[p.id + "|v"] = { c: false, t: false }; Store.save(p); } }); save();
+      const k = ov.counts, puede = S.role === "admin" || S.role === "medico";
+      const tile = (n, t) => `<div style="flex:1 1 30%;min-width:96px;border:1px solid var(--line);border-radius:12px;padding:8px 10px"><b style="font-size:20px">${n}</b><br><small class="muted">${t}</small></div>`;
+      A.abrirHoja(`<div class="hz-head" id="au-panel"><h2>Automatización</h2></div>
+        <p style="background:#fff4d6;border:1px solid #e8c766;border-radius:10px;padding:8px 10px;font-size:13.5px"><b>SIMULACIÓN.</b> No se envía ningún mensaje real: las conversaciones se guardan en el servidor para probar el flujo. Las cifras son de prueba, no son indicadores del establecimiento.</p>
+        <p class="hz-help">Estado: <b>${ov.paused ? "En pausa (no se envía nada)" : "Activa (simulada)"}</b>${puede ? "" : " · Su rol no permite cambiarlo."}</p>
+        ${puede ? `<div class="actions" style="margin-top:0"><button class="btn ${ov.paused ? "primary" : ""}" id="au-st">${ov.paused ? "Activar automatización simulada" : "Pausar todo"}</button>${ov.paused ? "" : `<button class="btn primary" id="au-run">Ejecutar ronda ahora</button>`}</div>` : ""}
+        <p class="hz-help" id="au-msg"></p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px">${tile(k.lista_citas, "niños por citar (lista de la app)")}${tile(k.lista_telemonitoreo, "telemonitoreos de hoy (lista de la app)")}${tile(k.reservas_en_espera, "reservas esperando respuesta")}${tile(k.citas_confirmadas_por_asistente, "citas confirmadas por el asistente")}${tile(k.telemonitoreos_completos, "telemonitoreos respondidos")}${tile(k.mensajes_simulados, "mensajes simulados")}</div>
+        <h3 class="hz-sec">Alertas para el personal (${ov.alerts.length}${k.alertas_urgentes ? ", " + k.alertas_urgentes + " urgentes" : ""})</h3>
+        ${ov.alerts.length ? ov.alerts.map((x) => `<div class="hz-agrow" style="grid-template-columns:1fr auto${x.urgent ? ";border-left:4px solid var(--sev);padding-left:8px" : ""}"><span class="hz-agn"><b>${x.urgent ? "URGENTE · " : ""}${esc(ALK[x.kind] || x.kind)}</b><small>${esc(x.name || "Número " + (x.phone || ""))} · ${esc(hhmm(x.created_at))}</small>${x.text ? `<small class="muted">«${esc(x.text)}»</small>` : ""}</span><span class="hz-acts" style="margin:0;flex-direction:column">${x.localId && Store.get(x.localId) ? `<button class="hz-btn" data-act="open" data-id="${esc(x.localId)}">Ficha</button>` : ""}<button class="hz-mini" data-aures="${esc(x.alert_id)}">Atendida</button></span></div>`).join("") : `<p class="hz-help">Sin alertas abiertas.</p>`}
+        <h3 class="hz-sec">Conversaciones</h3>
+        ${ov.conversations.length ? ov.conversations.map((v) => `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><b>${esc(v.name)}</b><small>${esc(KIND[v.kind] || v.kind)} · ${esc(EST[v.status] || v.status)} · ${esc(hhmm(v.updated_at))}</small><small class="muted">${esc((v.last || "").slice(0, 90))}</small></span><button class="hz-btn" data-auconv="${esc(v.conv_id)}">Ver</button></div>`).join("") : `<p class="hz-help">Aún no hay conversaciones. ${ov.paused ? "Active la automatización simulada y ejecute una ronda." : "Ejecute una ronda."} Solo se escribe a los niños con autorización marcada en su ficha.</p>`}
+        <div class="actions"><button class="btn" id="au-ref">Actualizar</button><button class="btn" id="m-no">Cerrar</button></div>`, (body) => {
+        $("m-no").onclick = closeModal; $("au-ref").onclick = auto;
+        if ($("au-st")) $("au-st").onclick = async () => { try { await api("/v1/automation/state", { method: "POST", body: { paused: !ov.paused } }); toast(ov.paused ? "Automatización simulada activa" : "Automatización en pausa"); } catch (e) { toast("No se pudo: " + e.message); } auto(); };
+        if ($("au-run")) $("au-run").onclick = async () => { $("au-msg").textContent = "Ejecutando…"; try { await syncNow(false); const r = await api("/v1/automation/run", { method: "POST", body: {} }); const o = r.omitidos; toast("Ronda simulada: " + r.invitaciones + " invitaciones, " + r.recordatorios + " recordatorios, " + r.faltas + " faltas, " + r.telemonitoreos + " telemonitoreos"); S.lastRun = { at: Date.now(), r }; save(); auto(); setTimeout(() => { const m = $("au-msg"); if (m) m.textContent = "Última ronda: " + r.invitaciones + " invitaciones, " + r.recordatorios + " recordatorios, " + r.faltas + " faltas, " + r.telemonitoreos + " telemonitoreos. Omitidos: " + o.sin_consentimiento + " sin autorización, " + o.sin_telefono + " sin teléfono válido, " + o.no_entregado + " no entregados."; }, 600); } catch (e) { $("au-msg").textContent = "No se pudo: " + e.message; } };
+        body.querySelectorAll("[data-aures]").forEach((b) => b.addEventListener("click", async () => { const note = prompt("¿Qué se hizo? (opcional)") ; if (note === null) return; try { await api("/v1/alerts/" + b.dataset.aures + "/resolve", { method: "POST", body: { note } }); } catch (e) { toast("No se pudo: " + e.message); } auto(); }));
+        body.querySelectorAll("[data-auconv]").forEach((b) => b.addEventListener("click", () => conv(b.dataset.auconv)));
+        body.querySelectorAll("[data-act='open']").forEach((b) => b.addEventListener("click", () => closeModal()));
+      });
+    }
+    async function conv(id) {
+      const A = API(); let t;
+      try { t = await api("/v1/conversations/" + id); } catch (e) { toast("No se pudo abrir: " + e.message); return; }
+      const v = t.conversation, sim = S.role === "admin" || S.role === "medico";
+      A.abrirHoja(`<div class="hz-head"><h2>${esc(KIND[v.kind] || v.kind)}</h2></div>
+        <p class="hz-help">${esc(EST[v.status] || v.status)} · simulación (no se envió nada real)</p>
+        <div id="au-tr" style="display:flex;flex-direction:column;gap:6px;margin:8px 0">${t.messages.map((m) => `<div style="max-width:85%;align-self:${m.direction === "out" ? "flex-start" : "flex-end"};background:${m.direction === "out" ? "var(--bg)" : "#dcf8c6"};border:1px solid var(--line);border-radius:12px;padding:7px 10px;white-space:pre-wrap;font-size:14px">${esc(m.body || "(texto borrado por retención)")}<br><small class="muted">${m.direction === "out" ? "Asistente" : "Mamá"} · ${esc(hhmm(m.created_at))}${m.status === "failed" ? " · no entregado" : ""}</small></div>`).join("")}</div>
+        ${t.telemonitoring ? `<p class="hz-help">Respuestas registradas: ${esc(Object.entries(t.telemonitoring.answers).map(([a, b]) => ({ toma: "toma el hierro", motivo: "motivo", molestias: "molestias", toma_texto: "respuesta" }[a] || a) + ": " + b).join(" · ") || "—")}${t.telemonitoring.alert ? " · <b>revisar</b>" : ""}</p>` : ""}
+        ${sim ? `<label class="field"><span>Responder como la mamá (simulador)</span><input id="au-in" placeholder="Ej.: no puedo el lunes, mejor el miércoles en la tarde"></label><div class="actions" style="margin-top:0"><button class="btn primary" id="au-send">Simular respuesta</button></div>` : ""}
+        <div class="actions"><button class="btn" id="au-back">Volver</button></div>`, () => {
+        $("au-back").onclick = auto;
+        if ($("au-send")) $("au-send").onclick = async () => {
+          const text = $("au-in").value.trim(); if (!text) return;
+          $("au-send").disabled = true;
+          try { await api("/v1/sim/inbound", { method: "POST", body: { messages: [{ id: "sim.app." + Date.now() + "." + Math.random().toString(36).slice(2, 8), from: v.phone, text }] } }); await syncNow(false); } catch (e) { toast("No se pudo: " + e.message); }
+          conv(id);
+        };
       });
     }
 
@@ -5150,7 +5241,7 @@ const HBFua = (() => {
     // Arranque: cuando los pacientes ya cargaron
     setTimeout(function wait() { if (Store.status().text === "Cargando…" || typeof Cuadro === "undefined" || !Cuadro.syncApi) return setTimeout(wait, 500); paint(); if (enrolled()) { start(); syncNow(false); } }, 800);
     const save0 = Store.save.bind(Store); Store.save = function (p) { const r = save0.apply(null, arguments); try { touch(p); } catch (e) { /* nada */ } return r; };
-    return { panel, syncNow, paint, ocupa, ocupados, rechazado, aviso, state: () => JSON.parse(JSON.stringify(Object.assign({}, S, { refresh: S.refresh ? "***" : "", access: S.access ? "***" : "" }))), enqueue };
+    return { panel, auto, syncNow, paint, ocupa, ocupados, rechazado, aviso, state: () => JSON.parse(JSON.stringify(Object.assign({}, S, { refresh: S.refresh ? "***" : "", access: S.access ? "***" : "" }))), enqueue };
   })();
   window.HSync = HSync;
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
@@ -7445,6 +7536,7 @@ const HBFua = (() => {
     else if (a === "cuadro-cit") Cuadro.citador();
     else if (a === "cuadro-cal") Cuadro.citador("cal");
     else if (a === "sync-panel") HSync.panel();
+    else if (a === "auto-panel") HSync.auto();
     else if (a === "pac-exp") Cuadro.exportarPacientes();
     else if (a === "pac-add") Cuadro.pickUnir();
     else if (a === "cuadro-exp") Cuadro.exportar();
@@ -7517,6 +7609,7 @@ const HBFua = (() => {
         ${item('data-act="backup" id="mas-backup"', '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>', "Respaldo completo", "Pacientes, configuración y fotos")}
         ${item('data-act="restore" id="mas-restore"', '<path d="M12 20V9M7.5 13.5 12 9l4.5 4.5"/><path d="M5 5h14"/>', "Restaurar respaldo", "Pide confirmación antes de elegir el archivo")}
         ${item('data-act="sync-panel" id="mas-sync"', '<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>', "Sincronización con el servidor", "Compartir la agenda entre equipos (piloto)")}
+        ${item('data-act="auto-panel" id="mas-auto"', '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/>', "Automatización (piloto simulado)", "Asistente de citas y telemonitoreo por WhatsApp, alertas")}
         ${item('data-act="pac-exp" id="mas-pac-exp"', '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>', "Pasar pacientes a otra app", "Archivo para agregarlos en otra app HB")}
         ${item('data-act="pac-add" id="mas-pac-add"', '<path d="M20 12H8M12 7l-5 5 5 5"/><path d="M4 4v16"/>', "Agregar pacientes de otra app", "Suma pacientes y atenciones; no reemplaza nada")}
         ${C.prof().cuadro ? `${item('data-act="cuadro-imp" id="mas-cuadro-imp"', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M9.5 4v16M12 13v5M10 16l2 2 2-2"/>', "Importar cuadro del establecimiento", "Excel de anemia y suplementación (.xlsx)")}

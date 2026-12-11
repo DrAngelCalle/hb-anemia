@@ -809,6 +809,7 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 .hz-agbtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-tab b svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hz-agday { font-weight: 700; margin: 10px 0 4px; }
+#hz-sync { display: inline-flex; margin-left: 6px; } .hz-syncb { font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); cursor: pointer; white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; } .hz-syncb[data-tone="ok"] { color: var(--ok); } .hz-syncb[data-tone="warn"] { color: var(--warn, #b26b00); } .hz-syncb[data-tone="err"] { color: var(--sev); border-color: var(--sev); }
 .hz-twchk { width: 22px; height: 22px; accent-color: var(--accent); margin: 2px 0 0; }
 .hz-tw-done .hz-name { text-decoration: line-through; opacity: .6; } .hz-twpick { cursor: pointer; }
 .hz-cd small.hz-cdw { color: #128c3f; font-size: 10px; }
@@ -4833,9 +4834,219 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita, marcarAsistencia, citadoDesdeFicha, citaPend, pendAccion };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita, marcarAsistencia, citadoDesdeFicha, citaPend, pendAccion, syncApi: { candidatos, citCfg, isChild, abrirHoja } };
   })();
 
+
+  /* ================= Sincronización con el servidor (Etapa 3, piloto simulado) =================
+   * - Funciona sin internet: los cambios quedan en una cola local (localStorage) y se envían al volver.
+   * - Incremental: solo se envían los niños cuya proyección mínima cambió (huella por paciente).
+   * - Datos mínimos: nombre, DNI, HC y teléfono del niño; motivo y prioridad de cita calculados
+   *   por la app (reglas NTS 213 del módulo Cuadro); configuración del calendario. Nada clínico.
+   * - Versiones por registro; conflictos registrados y visibles; eliminaciones como tombstones.
+   * - Lo que llega del servidor se aplica paciente por paciente con Store.save, solo en campos
+   *   de contacto, y nunca encima de un cambio local sin enviar.
+   * - Una sola pestaña sincroniza a la vez (Web Locks); el APK sincroniza con la app abierta.
+   */
+  const HSync = (() => {
+    const KEY = "huayrona.sync.v1." + (C.prof().id || "app");
+    const VERSION = 1, BATCH = 200, EVERY_MS = 3 * 60 * 1000;
+    const blank = () => ({ v: VERSION, apiBase: "", deviceId: "", deviceName: "", role: "", refresh: "", access: "", accessExp: 0, cursor: 0, outbox: [], sent: {}, ver: {}, wl: {}, calHash: "", calVer: null, conflicts: [], errors: [], last: 0, lastError: "", paused: false, remoteOnly: 0 });
+    let S = load(), busy = false, timer = null, status = "off";
+    function load() { try { const x = JSON.parse(localStorage.getItem(KEY) || "null"); return x && x.v === VERSION ? Object.assign(blank(), x) : blank(); } catch (e) { return blank(); } }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* almacenamiento lleno: la cola sigue en memoria */ } }
+    const enrolled = () => !!(S.apiBase && S.deviceId && S.refresh);
+    const uid = () => "chg_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+    const err = (m) => { S.lastError = m; S.errors = [{ at: Date.now(), m }].concat(S.errors).slice(0, 20); };
+    function hash(o) { const s = JSON.stringify(o); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+    const phone9 = (v) => { const d = String(v || "").replace(/\D/g, ""); const m = /^(?:51)?(9\d{8})$/.exec(d); return m ? m[1] : ""; };
+    const API = () => Cuadro.syncApi;
+
+    async function api(path, opt = {}, retry = true) {
+      if (!S.access || S.accessExp < Date.now() + 30000) await refreshToken();
+      const r = await fetch(S.apiBase.replace(/\/+$/, "") + path, { method: opt.method || "GET", headers: { "content-type": "application/json", authorization: "Bearer " + S.access }, body: opt.body ? JSON.stringify(opt.body) : undefined, cache: "no-store" });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401 && retry && j.error === "unauthorized") { S.access = ""; return api(path, opt, false); }
+      if (!r.ok) { const e = new Error(j.error || "HTTP " + r.status); e.status = r.status; e.data = j; throw e; }
+      return j;
+    }
+    async function refreshToken() {
+      const r = await fetch(S.apiBase.replace(/\/+$/, "") + "/v1/auth/refresh", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ deviceId: S.deviceId, refreshToken: S.refresh }), cache: "no-store" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { if (r.status === 401) { S.refresh = ""; S.access = ""; err("Este equipo fue desconectado del servidor. Vuelva a darlo de alta."); save(); } const e = new Error(j.error || "HTTP " + r.status); e.status = r.status; throw e; }
+      S.refresh = j.refreshToken; S.access = j.accessToken; S.accessExp = Date.now() + (j.expiresIn || 900) * 1000; save();
+    }
+
+    // Proyección mínima del niño (sin datos clínicos)
+    const proj = (p) => ({ name: String(p.name || "").trim(), dni: String(p.dni || "").replace(/\D/g, ""), hc: String(p.hc || "").trim(), phone: phone9(p.phone1) });
+    function enqueue() {
+      const A = API(), list = Store.list().filter((p) => !p.example && A.isChild(p) && (p.dni || p.hc));
+      const ids = new Set(), queued = new Set(S.outbox.filter((c) => c.entity === "patient").map((c) => c.localId));
+      let n = 0;
+      list.forEach((p) => {
+        ids.add(p.id); const pr = proj(p), h = hash(pr);
+        if (S.sent[p.id] === h || queued.has(p.id)) return;
+        S.outbox.push({ changeId: uid(), entity: "patient", localId: p.id, op: "upsert", baseVersion: S.ver[p.id] ?? null, data: pr, h }); n++;
+      });
+      // Tombstones: niños enviados antes que ya no existen en este equipo
+      Object.keys(S.sent).forEach((id) => { if (!ids.has(id) && !queued.has(id) && !Store.get(id)) { S.outbox.push({ changeId: uid(), entity: "patient", localId: id, op: "delete", baseVersion: S.ver[id] ?? null, data: {}, h: "deleted" }); n++; } });
+      // Lista de trabajo calculada por la app (mismas reglas que el Asistente de citas)
+      const wl = {}; A.candidatos().forEach((x, i) => { if (ids.has(x.p.id)) wl[x.p.id] = { reason: x.motivo, priority: i, dueDate: null }; });
+      Object.keys(wl).forEach((id) => { const h = hash(wl[id]); if (S.wl[id] !== h) { S.outbox.push({ changeId: uid(), entity: "worklist", localId: id, kind: "cita", op: "upsert", data: wl[id], h }); n++; } });
+      Object.keys(S.wl).forEach((id) => { if (!wl[id] && S.wl[id] !== "deleted") { S.outbox.push({ changeId: uid(), entity: "worklist", localId: id, kind: "cita", op: "delete", data: {}, h: "deleted" }); n++; } });
+      // Configuración del calendario
+      const cfg = A.citCfg(), ch = hash(cfg);
+      if (S.calHash !== ch && !S.outbox.some((c) => c.entity === "calendar")) { S.outbox.push({ changeId: uid(), entity: "calendar", op: "upsert", baseVersion: S.calVer, data: cfg, h: ch }); n++; }
+      // La lista de trabajo depende de que el paciente exista en el servidor: pacientes primero
+      const order = { calendar: 0, patient: 1, worklist: 2 };
+      S.outbox.sort((a, b) => order[a.entity] - order[b.entity]);
+      if (n) save();
+      return n;
+    }
+    async function pushOutbox() {
+      let pushed = 0;
+      while (S.outbox.length) {
+        const batch = S.outbox.slice(0, BATCH);
+        const res = await api("/v1/sync/push", { method: "POST", body: { changes: batch.map(({ h, ...c }) => c) } });
+        const by = new Map(res.results.map((r) => [r.changeId, r]));
+        batch.forEach((c) => {
+          const r = by.get(c.changeId); if (!r) return;
+          if (r.status === "applied") {
+            if (c.entity === "patient") { if (c.op === "delete") { delete S.sent[c.localId]; delete S.ver[c.localId]; } else { S.sent[c.localId] = c.h; S.ver[c.localId] = r.version; } }
+            else if (c.entity === "worklist") { if (c.op === "delete") delete S.wl[c.localId]; else S.wl[c.localId] = c.h; }
+            else if (c.entity === "calendar") { S.calHash = c.h; S.calVer = r.version; }
+            pushed++;
+          } else if (r.status === "conflict") {
+            // No se reintenta a ciegas: queda para conciliar; lo del servidor no se pisa
+            S.conflicts = [{ at: Date.now(), entity: c.entity, localId: c.localId || null, conflictId: r.conflictId, mine: c.data, server: r.server || null }].concat(S.conflicts.filter((x) => !(x.entity === c.entity && x.localId === c.localId))).slice(0, 100);
+            if (c.entity === "patient") { S.sent[c.localId] = c.h; if (r.server && r.server.version) S.ver[c.localId] = r.server.version; }
+            if (c.entity === "calendar") { S.calHash = c.h; if (r.server) S.calVer = r.server.version; }
+          } else err("Rechazado por el servidor: " + (r.error || "?") + (c.localId ? " (" + c.localId + ")" : ""));
+        });
+        S.outbox = S.outbox.slice(batch.length); save();
+      }
+      return pushed;
+    }
+    // Aplica en el equipo lo que cambió en el servidor (otros dispositivos)
+    async function pullChanges() {
+      let applied = 0, more = true, guard = 0;
+      while (more && guard++ < 50) {
+        const r = await api("/v1/sync/pull?since=" + S.cursor + "&limit=500");
+        r.items.forEach((it) => {
+          if (it.entity === "patient") {
+            if (!it.localId) { if (!it.own) S.remoteOnly++; return; }
+            const p = Store.get(it.localId);
+            if ((S.ver[it.localId] || 0) >= it.version) return;
+            if (it.op === "delete") { S.ver[it.localId] = it.version; return; } // el borrado en otro equipo no borra la historia clínica local
+            if (!p) return;
+            const pending = S.outbox.some((c) => c.entity === "patient" && c.localId === it.localId);
+            const changedHere = S.sent[it.localId] && S.sent[it.localId] !== hash(proj(p));
+            if (pending || changedHere) { S.conflicts = [{ at: Date.now(), entity: "patient", localId: it.localId, conflictId: null, mine: proj(p), server: it.data }].concat(S.conflicts).slice(0, 100); return; }
+            const tel = phone9(it.data.phone);
+            if (!it.own && tel && tel !== phone9(p.phone1)) { p.phone1 = tel; Store.save(p); applied++; }
+            S.ver[it.localId] = it.version; S.sent[it.localId] = hash(proj(Store.get(it.localId) || p));
+          } else if (it.entity === "calendar" && !it.own && it.data && it.data.config) {
+            const c = it.data.config, cur = Store.meta().citador || {};
+            if ((S.calVer || 0) < it.version && S.calHash === hash(API().citCfg())) { Store.setMeta("citador", Object.assign({}, cur, c, { hv: 1 })); S.calVer = it.version; S.calHash = hash(API().citCfg()); applied++; }
+          }
+        });
+        S.cursor = r.cursor; more = !!r.more; save();
+      }
+      return applied;
+    }
+
+    async function syncNow(manual) {
+      if (!enrolled() || busy) return;
+      if (S.paused && !manual) return;
+      if (!navigator.onLine) { status = "offline"; enqueue(); paint(); return; }
+      const run = async () => {
+        busy = true; status = "syncing"; paint();
+        try {
+          enqueue();
+          const pushed = await pushOutbox(), pulled = await pullChanges();
+          S.last = Date.now(); S.lastError = ""; status = "ok"; save();
+          if (manual) toast("Sincronizado: " + pushed + " enviados, " + pulled + " recibidos");
+        } catch (e) { status = navigator.onLine ? "error" : "offline"; if (navigator.onLine) err(e.message || String(e)); save(); if (manual) toast("No se pudo sincronizar: " + (e.message || e)); }
+        finally { busy = false; paint(); }
+      };
+      if (navigator.locks && navigator.locks.request) await navigator.locks.request(KEY, { ifAvailable: true }, (lock) => (lock ? run() : null));
+      else await run();
+    }
+
+    function badge() {
+      if (!enrolled()) return "";
+      const n = S.outbox.length, c = S.conflicts.length;
+      const t = status === "syncing" ? "Sincronizando…" : status === "offline" ? "Sin conexión" + (n ? " · " + n + " pendientes" : "") : status === "error" ? "Error de sincronización" : S.paused ? "Sincronización en pausa" : S.last ? "Sincronizado " + new Date(S.last).toTimeString().slice(0, 5) : "Sin sincronizar";
+      const tone = status === "error" || c ? "err" : status === "offline" || S.paused ? "warn" : "ok";
+      return `<button class="hz-syncb" data-tone="${tone}" data-act="sync-panel" title="${esc(t)}">${esc(t)}${c ? " · " + c + " conflictos" : ""}</button>`;
+    }
+    function paint() {
+      let el = document.getElementById("hz-sync");
+      if (!el) { const st = document.getElementById("status"); if (!st || !st.parentElement) return; el = document.createElement("span"); el.id = "hz-sync"; st.parentElement.insertBefore(el, st.nextSibling); }
+      el.innerHTML = badge();
+      if (!document.getElementById("modal").hidden && document.getElementById("sy-panel")) panel();
+    }
+
+    function panel() {
+      const A = API();
+      if (!enrolled()) {
+        A.abrirHoja(`<div class="hz-head" id="sy-panel"><h2>Sincronización con el servidor</h2></div>
+          <p class="hz-help">Conecte este equipo al servidor del establecimiento para compartir la agenda entre equipos. La app sigue funcionando sin internet: los cambios se guardan y se envían al volver la conexión. Solo se envían nombre, DNI, HC y teléfono de los niños, el motivo de cita y el horario; nada de Hb, diagnósticos ni dosis.</p>
+          <p class="hz-help"><b>Piloto simulado:</b> el servidor no envía mensajes reales a nadie.</p>
+          <label class="field"><span>Dirección del servidor</span><input id="sy-url" inputmode="url" placeholder="https://huayrona-automation-api.SU-CUENTA.workers.dev" value="${esc(S.apiBase)}"></label>
+          <label class="field"><span>Código de alta (lo crea el administrador)</span><input id="sy-code" autocomplete="off"></label>
+          <label class="field"><span>Nombre de este equipo</span><input id="sy-name" value="${esc(S.deviceName || "Equipo consultorio")}"></label>
+          <p class="hz-help" id="sy-msg"></p>
+          <div class="actions"><button class="btn primary" id="sy-enroll">Conectar este equipo</button><button class="btn" id="m-no">Cerrar</button></div>`, () => {
+          $("m-no").onclick = closeModal;
+          $("sy-enroll").onclick = async () => {
+            const url = $("sy-url").value.trim().replace(/\/+$/, ""), code = $("sy-code").value.trim(), name = $("sy-name").value.trim() || "Equipo";
+            if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)) { $("sy-msg").textContent = "Escriba la dirección completa, que empiece con https://"; return; }
+            if (code.length < 12) { $("sy-msg").textContent = "Escriba el código de alta completo."; return; }
+            $("sy-msg").textContent = "Conectando…";
+            try {
+              const r = await fetch(url + "/v1/auth/enroll", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, deviceName: name, userName: name }) });
+              const j = await r.json().catch(() => ({}));
+              if (!r.ok) { $("sy-msg").textContent = j.error === "invalid_code" ? "El código no es válido o ya se usó." : "No se pudo conectar: " + (j.error || r.status); return; }
+              S = Object.assign(blank(), { apiBase: url, deviceId: j.deviceId, deviceName: name, role: j.role, refresh: j.refreshToken, access: j.accessToken, accessExp: Date.now() + (j.expiresIn || 900) * 1000 }); save();
+              toast("Equipo conectado"); start(); syncNow(true); panel();
+            } catch (e) { $("sy-msg").textContent = "No se pudo conectar con el servidor. Revise la dirección y la conexión."; }
+          };
+        });
+        return;
+      }
+      const c = S.conflicts;
+      A.abrirHoja(`<div class="hz-head" id="sy-panel"><h2>Sincronización</h2></div>
+        <p class="hz-help">${badge().replace(/<[^>]+>/g, "")}</p>
+        <div class="hz-row" style="flex-wrap:wrap;gap:8px">
+          <span class="hz-chip">Pendientes en cola: ${S.outbox.length}</span><span class="hz-chip">Conflictos: ${c.length}</span><span class="hz-chip">Errores: ${S.errors.length}</span>${S.remoteOnly ? `<span class="hz-chip">Solo en otros equipos: ${S.remoteOnly}</span>` : ""}
+        </div>
+        <p class="hz-help">Equipo «${esc(S.deviceName)}» (${esc(S.role)}) · ${esc(S.apiBase)}<br>Piloto simulado: no se envían mensajes reales.</p>
+        ${c.length ? `<h3 class="hz-sec">Conflictos por revisar</h3><p class="hz-help">El mismo dato cambió aquí y en otro equipo. No se pisó nada: elija en la ficha el dato correcto y guárdelo; se enviará como versión nueva.</p>` + c.slice(0, 30).map((x, i) => { const p = x.localId && Store.get(x.localId); return `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><b>${esc(p ? p.name : x.entity)}</b><small class="muted">Aquí: ${esc(x.mine && x.mine.phone ? x.mine.phone : JSON.stringify(x.mine || {}).slice(0, 60))} · Otro equipo: ${esc(x.server && x.server.phone ? x.server.phone : JSON.stringify(x.server || {}).slice(0, 60))}</small></span><span class="hz-acts" style="margin:0">${p ? `<button class="hz-btn" data-act="open" data-id="${esc(p.id)}">Abrir</button>` : ""}<button class="hz-mini" data-syc="${i}">Revisado</button></span></div>`; }).join("") : ""}
+        ${S.errors.length ? `<h3 class="hz-sec">Últimos errores</h3>` + S.errors.slice(0, 5).map((e) => `<p class="hz-help">${esc(new Date(e.at).toLocaleString())}: ${esc(e.m)}</p>`).join("") : ""}
+        <div class="actions"><button class="btn primary" id="sy-now">Sincronizar ahora</button><button class="btn" id="sy-pause">${S.paused ? "Reanudar" : "Pausar"} sincronización</button><button class="btn" id="m-no">Cerrar</button></div>
+        <div class="actions" style="margin-top:6px"><button class="btn" id="sy-out">Desconectar este equipo</button></div>`, (body) => {
+        $("m-no").onclick = closeModal;
+        $("sy-now").onclick = () => syncNow(true);
+        $("sy-pause").onclick = () => { S.paused = !S.paused; save(); paint(); panel(); };
+        $("sy-out").onclick = () => { if (!confirm("¿Desconectar este equipo del servidor? Los datos del equipo no se borran.")) return; S = blank(); save(); stop(); paint(); closeModal(); toast("Equipo desconectado"); };
+        body.querySelectorAll("[data-syc]").forEach((b) => b.addEventListener("click", () => { S.conflicts.splice(+b.dataset.syc, 1); save(); paint(); panel(); }));
+      });
+    }
+
+    function start() {
+      if (!enrolled() || timer) return;
+      timer = setInterval(() => { if (!document.hidden) syncNow(false); }, EVERY_MS);
+      window.addEventListener("online", onWake); document.addEventListener("visibilitychange", onWake);
+    }
+    function stop() { clearInterval(timer); timer = null; window.removeEventListener("online", onWake); document.removeEventListener("visibilitychange", onWake); }
+    function onWake() { if (!document.hidden) syncNow(false); else paint(); }
+    window.addEventListener("offline", () => { status = "offline"; paint(); });
+    // Arranque: cuando los pacientes ya cargaron
+    setTimeout(function wait() { if (Store.status().text === "Cargando…" || typeof Cuadro === "undefined" || !Cuadro.syncApi) return setTimeout(wait, 500); paint(); if (enrolled()) { start(); syncNow(false); } }, 800);
+    return { panel, syncNow, paint, state: () => JSON.parse(JSON.stringify(Object.assign({}, S, { refresh: S.refresh ? "***" : "", access: S.access ? "***" : "" }))), enqueue };
+  })();
+  window.HSync = HSync;
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }
 
   /* ================= Inicio: búsqueda y avance ================= */
@@ -7127,6 +7338,7 @@ const HBFua = (() => {
     else if (a === "qf-clear") { qF = {}; render(false); }
     else if (a === "cuadro-cit") Cuadro.citador();
     else if (a === "cuadro-cal") Cuadro.citador("cal");
+    else if (a === "sync-panel") HSync.panel();
     else if (a === "pac-exp") Cuadro.exportarPacientes();
     else if (a === "pac-add") Cuadro.pickUnir();
     else if (a === "cuadro-exp") Cuadro.exportar();
@@ -7198,6 +7410,7 @@ const HBFua = (() => {
         ${item('data-act="ses-new" id="mas-ses-new"', '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>', "Registrar sesión educativa", "")}
         ${item('data-act="backup" id="mas-backup"', '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>', "Respaldo completo", "Pacientes, configuración y fotos")}
         ${item('data-act="restore" id="mas-restore"', '<path d="M12 20V9M7.5 13.5 12 9l4.5 4.5"/><path d="M5 5h14"/>', "Restaurar respaldo", "Pide confirmación antes de elegir el archivo")}
+        ${item('data-act="sync-panel" id="mas-sync"', '<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>', "Sincronización con el servidor", "Compartir la agenda entre equipos (piloto)")}
         ${item('data-act="pac-exp" id="mas-pac-exp"', '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>', "Pasar pacientes a otra app", "Archivo para agregarlos en otra app HB")}
         ${item('data-act="pac-add" id="mas-pac-add"', '<path d="M20 12H8M12 7l-5 5 5 5"/><path d="M4 4v16"/>', "Agregar pacientes de otra app", "Suma pacientes y atenciones; no reemplaza nada")}
         ${C.prof().cuadro ? `${item('data-act="cuadro-imp" id="mas-cuadro-imp"', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M9.5 4v16M12 13v5M10 16l2 2 2-2"/>', "Importar cuadro del establecimiento", "Excel de anemia y suplementación (.xlsx)")}

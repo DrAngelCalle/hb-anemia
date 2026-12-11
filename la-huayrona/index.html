@@ -3794,15 +3794,17 @@ const HBFua = (() => {
     const reservaViva = (c) => !!(c && c.date && c.hora && c.date >= C.today() && horasDesde(c.enviado) < RESERVA_H);
     // Quién ocupa un turno: un niño citado o una reserva de WhatsApp vigente (sin contar al niño exceptId)
     function ocupante(date, hora, exceptId) {
+      const rech = (x, c) => typeof HSync !== "undefined" && HSync.rechazado(x.id, c);
       for (const x of Store.list()) {
         if (x.id === exceptId || x.example) continue;
-        if (x.citaProg && x.citaProg.date === date && x.citaProg.hora === hora) return { p: x, tipo: "citado" };
+        if (x.citaProg && x.citaProg.date === date && x.citaProg.hora === hora && !rech(x, x.citaProg)) return { p: x, tipo: "citado" };
       }
       for (const x of Store.list()) {
         if (x.id === exceptId || x.example) continue;
-        const c = x.citaProp; if (c && c.date === date && c.hora === hora && reservaViva(c) && !(x.citaProg && x.citaProg.date >= C.today())) return { p: x, tipo: "whatsapp" };
+        const c = x.citaProp; if (c && c.date === date && c.hora === hora && reservaViva(c) && !(x.citaProg && x.citaProg.date >= C.today()) && !rech(x, c)) return { p: x, tipo: "whatsapp" };
       }
-      return null;
+      // Turnos ocupados en el servidor por otros equipos (si este equipo está conectado)
+      return typeof HSync !== "undefined" ? HSync.ocupa(date, hora, exceptId) : null;
     }
     const finReserva = (c) => c && c.enviado ? diaTxt(C.addDays(c.enviado.slice(0, 10), 1)) + " " + c.enviado.slice(11, 16) : "";
     const ocupaTxt = (o) => !o ? "" : o.tipo === "citado" ? "ya está citado para " + o.p.name : "ya se le envió por WhatsApp a " + o.p.name + " (reservado hasta el " + finReserva(o.p.citaProp) + ")";
@@ -3813,6 +3815,7 @@ const HBFua = (() => {
         const c = p.citaProg; if (c && c.date >= t && c.hora) ocupado.add(c.date + " " + c.hora);
         const r = p.citaProp; if (reservaViva(r) && !(c && c.date >= t)) ocupado.add(r.date + " " + r.hora);
       });
+      if (typeof HSync !== "undefined") HSync.ocupados(exceptId).forEach((k) => ocupado.add(k));
       const hs = horasDia(cfg);
       for (let i = 1; i <= cfg.semanas * 7; i++) {
         const d = C.addDays(t, i); if (!atiende(d, cfg)) continue;
@@ -4220,10 +4223,11 @@ const HBFua = (() => {
       const porH = {}; L.forEach((p) => (porH[p.citaProg.hora || "—"] = porH[p.citaProg.hora || "—"] || []).push(p));
       const hs = at && !f ? horasDia(cfg) : []; Object.keys(porH).forEach((h) => { if (!hs.includes(h)) hs.push(h); }); hs.sort();
       const nLib = horasLibres(d, cfg).length;
-      box.innerHTML = `<h3 class="hz-sec">${esc(largo(d))}${f ? ` · <span class="sev-txt">${esc(f)}: no se atiende</span>` : !at ? " · no es día de atención" : ` · ${L.length} de ${horasDia(cfg).length} turnos ocupados`}</h3>` +
+      box.innerHTML = `<h3 class="hz-sec">${esc(largo(d))}${f ? ` · <span class="sev-txt">${esc(f)}: no se atiende</span>` : !at ? " · no es día de atención" : ` · ${L.length + (typeof HSync !== "undefined" ? HSync.ocupados(null).filter((k) => k.indexOf(d + " ") === 0).length : 0)} de ${horasDia(cfg).length} turnos ocupados`}</h3>` +
         ((nLib || (d >= t && citadosDia(d).length)) ? `<div class="actions" style="margin:0 0 6px">${d >= t && citadosDia(d).length ? `<button class="btn primary" id="cal-rec">${ICO.wa} Recordatorio a los ${citadosDia(d).length} citados</button>` : ""}${nLib ? `<button class="btn" id="cal-hl">Copiar mensaje con los ${nLib} horarios libres</button>` : ""}</div>` : "") +
         (hs.length ? hs.map((h) => { const ps = porH[h] || [];
           return ps.length ? ps.map((p) => `<div class="hz-agrow"><span class="hz-hora">${esc(h)}</span><span class="hz-agn"><span class="hz-nrow"><button class="hz-name" data-act="open" data-id="${esc(p.id)}">${esc(p.name)}</button>${nt(p.id)}</span><small class="muted">${esc([p.dni ? "DNI " + p.dni : "", p.citaProg.motivo || "", p.citaProg.confirmada ? "confirmó" : "", p.citaProg.recordado ? "recordado ✓" : ""].filter(Boolean).join(" · "))}</small>${f ? `<small class="sev-txt">Cae en feriado: reprograme</small>` : ""}${d <= t ? `<span class="hz-acts" style="margin-top:4px">${asisBtns(p)}</span>` : ""}</span>${d >= t ? `<button class="hz-btn" data-ag="${esc(p.id)}">Cambiar</button>` : `<span></span>`}</div>`).join("")
+            : !R[h] && typeof HSync !== "undefined" && HSync.ocupa(d, h, null) ? (() => { const o = HSync.ocupa(d, h, null); return `<div class="hz-agrow hz-res"><span class="hz-hora">${esc(h)}</span><span class="hz-agn"><b>${esc(o.p.name)}</b><small class="muted">${o.tipo === "whatsapp" ? "Reservado por WhatsApp en otro equipo" : "Citado en otro equipo"}</small></span><span></span></div>`; })()
             : R[h] ? `<div class="hz-agrow hz-res"><span class="hz-hora">${esc(h)}</span><span class="hz-agn"><button class="hz-name" data-act="open" data-id="${esc(R[h].id)}">${esc(R[h].name)}</button><small class="hz-wa-ok" style="margin:0">Reservado por WhatsApp · esperando respuesta</small></span><button class="hz-btn hz-ok" data-ctres="${esc(R[h].id)}">${ICO.ok}<span>Citado</span></button></div>`
             : `<div class="hz-agrow"><span class="hz-hora">${esc(h)}</span><span class="hz-agn hz-sub">Libre</span>${d > t ? `<button class="hz-btn" data-libre="${d}|${h}">Agendar aquí</button>` : ""}</div>`; }).join("")
           : `<p class="hz-empty">Sin turnos este día.</p>`);
@@ -4643,7 +4647,7 @@ const HBFua = (() => {
       else cita = `<p class="hz-cp-cita hz-sub">${ICO.cal}Sin cita programada${c && c.date < t ? " · última: " + esc(diaTxt(c.date)) + (c.asistio === true ? " (asistió)" : c.asistio === false ? " (no asistió)" : "") : ""}</p><div class="hz-acts"><button class="hz-btn hz-wa" data-agendar="${esc(p.id)}">${ICO.cal}<span>Agendar cita</span></button></div>`;
       const L = (p.pendientes || []).slice().sort((a, b) => (a.done === b.done ? (a.at < b.at ? -1 : 1) : a.done ? 1 : -1));
       return `<section class="card hz-cp" aria-label="Cita y pendientes">
-        <h2>Cita y pendientes</h2>${cita}${esWeb() && !new URLSearchParams(location.search).get("ficha") ? `<p class="hz-help" style="margin-top:8px">${nt(p.id, "Abrir esta ficha en otra pestaña")}</p>` : ""}
+        <h2>Cita y pendientes</h2>${cita}${typeof HSync !== "undefined" ? HSync.aviso(p) : ""}${esWeb() && !new URLSearchParams(location.search).get("ficha") ? `<p class="hz-help" style="margin-top:8px">${nt(p.id, "Abrir esta ficha en otra pestaña")}</p>` : ""}
         <h3 class="hz-sec" style="margin-top:14px">Pendientes del niño</h3>
         ${L.length ? `<ul class="hz-pd">${L.map((x) => `<li class="${x.done ? "hz-pd-done" : ""}"><label><input type="checkbox" data-pdchk="${esc(x.id)}" data-pid="${esc(p.id)}" ${x.done ? "checked" : ""}><span><i class="hz-pdt">${esc(x.txt)}</i><small>${esc(x.done ? "hecho " + horaTxt(x.doneAt) : "anotado " + horaTxt(x.at))}</small></span></label><button class="hz-mini" data-pddel="${esc(x.id)}" data-pid="${esc(p.id)}" aria-label="Borrar">Borrar</button></li>`).join("")}</ul>` : `<p class="hz-help">Sin pendientes anotados.</p>`}
         <div class="hz-pdadd"><input id="pd-in" placeholder="Ej.: traer resultado de Hb, falta vacuna, llamar al papá" maxlength="160" autocomplete="off"><button class="btn" data-pdadd="${esc(p.id)}">Agregar</button></div>
@@ -4834,7 +4838,7 @@ const HBFua = (() => {
       rd.readAsText(f);
     }
 
-    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita, marcarAsistencia, citadoDesdeFicha, citaPend, pendAccion, syncApi: { candidatos, citCfg, isChild, abrirHoja } };
+    return { pick, onFile, homeCard, listModal, fichaCard, exportar, seguimiento, parse, readXlsx, exportRows, ESTADOS, hdr, sfModal, planModal, planDia, porSF, sfAband, exportarPacientes, pickUnir, onUnirFile, planUnir, unir, pend, filtro, filtrosHtml, filaInfo, nFiltros, resumenFiltros, mapsUrl, abrirMapa, contactar, telLinks, progDialog, citador, botSync, agendar, avisoCita, marcarAsistencia, citadoDesdeFicha, citaPend, pendAccion, syncApi: { candidatos, citCfg, isChild, abrirHoja, reservaViva, diaTxt, horaTxt12 } };
   })();
 
 
@@ -4851,7 +4855,7 @@ const HBFua = (() => {
   const HSync = (() => {
     const KEY = "huayrona.sync.v1." + (C.prof().id || "app");
     const VERSION = 1, BATCH = 200, EVERY_MS = 3 * 60 * 1000;
-    const blank = () => ({ v: VERSION, apiBase: "", deviceId: "", deviceName: "", role: "", refresh: "", access: "", accessExp: 0, cursor: 0, outbox: [], sent: {}, ver: {}, wl: {}, calHash: "", calVer: null, conflicts: [], errors: [], last: 0, lastError: "", paused: false, remoteOnly: 0 });
+    const blank = () => ({ v: VERSION, apiBase: "", deviceId: "", deviceName: "", role: "", refresh: "", access: "", accessExp: 0, cursor: 0, outbox: [], sent: {}, ver: {}, wl: {}, calHash: "", calVer: null, ap: {}, apH: {}, apN: {}, rech: {}, occ: [], occAt: 0, conflicts: [], errors: [], last: 0, lastError: "", paused: false, remoteOnly: 0 });
     let S = load(), busy = false, timer = null, status = "off";
     function load() { try { const x = JSON.parse(localStorage.getItem(KEY) || "null"); return x && x.v === VERSION ? Object.assign(blank(), x) : blank(); } catch (e) { return blank(); } }
     function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* almacenamiento lleno: la cola sigue en memoria */ } }
@@ -4945,6 +4949,8 @@ const HBFua = (() => {
             const tel = phone9(it.data.phone);
             if (!it.own && tel && tel !== phone9(p.phone1)) { p.phone1 = tel; Store.save(p); applied++; }
             S.ver[it.localId] = it.version; S.sent[it.localId] = hash(proj(Store.get(it.localId) || p));
+          } else if (it.entity === "appointment") {
+            applyAppt(it);
           } else if (it.entity === "calendar" && !it.own && it.data && it.data.config) {
             const c = it.data.config, cur = Store.meta().citador || {};
             if ((S.calVer || 0) < it.version && S.calHash === hash(API().citCfg())) { Store.setMeta("citador", Object.assign({}, cur, c, { hv: 1 })); S.calVer = it.version; S.calHash = hash(API().citCfg()); applied++; }
@@ -4955,6 +4961,101 @@ const HBFua = (() => {
       return applied;
     }
 
+    /* ---------- Citas: el servidor es la autoridad de los turnos (Etapa 4) ----------
+     * Estado deseado en el equipo (citaProg / citaProp) -> operaciones en el servidor.
+     * Si el servidor rechaza (turno tomado por otro equipo, feriado, fuera de horario), la cita local
+     * NO se borra: queda marcada para reprogramar, con alternativas, y deja de ocupar el turno aquí.
+     */
+    const today = () => C.today();
+    const lima = (ms) => { const d = new Date(ms), z = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":" + z(d.getMinutes()); };
+    function deseada(p) {
+      const c = p.citaProg, r = p.citaProp, A = API();
+      if (c && c.date && c.hora && c.date >= C.addDays(today(), -30)) return { k: "book", date: c.date, time: c.hora, reason: c.motivo || "Control de anemia", att: c.asistio === true ? "attended" : c.asistio === false ? "no_show" : "confirmed" };
+      if (r && r.date && r.hora && A.reservaViva(r)) return { k: "hold", date: r.date, time: r.hora, reason: r.motivo || "Control de anemia" };
+      return null;
+    }
+    const activo = (a) => a && (a.status === "proposed" || a.status === "confirmed");
+    function rechazado(id, c) { const r = S.rech[id]; return !!(r && c && r.date === c.date && r.time === c.hora); }
+    function ocupa(date, hora, exceptId) {
+      if (!enrolled()) return null;
+      const now = Date.now();
+      for (const o of S.occ) {
+        if (o.date !== date || o.time !== hora) continue;
+        if (o.status === "hold" && o.holdExpiresAt && o.holdExpiresAt < now) continue;
+        if (o.localId && (o.localId === exceptId || Store.get(o.localId))) continue; // ese niño está en este equipo: lo cuenta la app
+        return { p: { id: null, name: (o.name || "Otro paciente") + " (otro equipo)", citaProp: o.holdExpiresAt ? { enviado: lima(o.holdExpiresAt - 24 * 3600e3) } : null }, tipo: o.status === "hold" ? "whatsapp" : "citado", externo: true };
+      }
+      return null;
+    }
+    function ocupados(exceptId) {
+      if (!enrolled()) return [];
+      const out = [];
+      S.occ.forEach((o) => { if (ocupa(o.date, o.time, exceptId)) out.push(o.date + " " + o.time); });
+      return out;
+    }
+    function aviso(p) {
+      const r = enrolled() && S.rech[p.id]; if (!r) return "";
+      const A = API(), alt = (r.alternatives || []).map((x) => A.diaTxt(x.date) + " " + A.horaTxt12(x.hora || x.time)).join(" · ");
+      const msg = r.error === "slot_taken" ? "otro equipo ya ocupó ese turno" : r.error === "invalid_slot" ? "el servidor no acepta ese turno (" + ({ feriado: "feriado", dia_sin_atencion: "día sin atención", fuera_de_horario: "fuera del horario", en_el_pasado: "la hora ya pasó" }[r.reason] || r.reason || "turno no válido") + ")" : r.error === "patient_has_active_appointment" ? "este niño ya tiene otra cita registrada en otro equipo" : r.error;
+      return `<p class="sev-txt" style="margin-top:8px"><b>Reprogramar:</b> la cita del ${esc(A.diaTxt(r.date))} ${esc(r.time)} no se confirmó en el servidor: ${esc(msg)}.${alt ? " Turnos libres: " + esc(alt) + "." : ""}</p><div class="hz-acts"><button class="hz-btn" data-agendar="${esc(p.id)}">Reprogramar</button></div>`;
+    }
+    function applyAppt(it) {
+      const d = it.data || {}, id = it.localId;
+      if (!id) return;
+      const prev = S.ap[id];
+      if (prev && prev.appointmentId !== d.appointmentId && activo(prev) && !activo(d)) return; // aviso viejo de otra cita
+      if (prev && prev.appointmentId === d.appointmentId && prev.version >= d.version) return;
+      S.ap[id] = d;
+      const p = Store.get(id); if (!p || it.own) return;
+      const L = deseada(p);
+      if (hash(L) !== (S.apH[id] || hash(null))) return; // hay un cambio local sin enviar: se concilia al enviar
+      const c = p.citaProg, mismo = (x) => x && x.date === d.date && x.hora === d.time;
+      if (d.status === "proposed") { if (!(c && c.date >= today())) p.citaProp = { date: d.date, hora: d.time, motivo: d.reason, enviado: lima((d.holdExpiresAt || Date.now() + 864e5) - 864e5), via: "otro equipo" }; }
+      else if (d.status === "confirmed") { p.citaProg = Object.assign({}, mismo(c) ? c : {}, { date: d.date, hora: d.time, motivo: d.reason, at: (mismo(c) && c.at) || today(), via: (mismo(c) && c.via) || "otro equipo" }); delete p.citaProg.asistio; delete p.citaProp; }
+      else if (d.status === "attended" || d.status === "no_show") { if (mismo(c)) c.asistio = d.status === "attended"; }
+      else if (d.status === "cancelled" || d.status === "expired") { if (mismo(c) && c.date >= today()) delete p.citaProg; if (mismo(p.citaProp)) delete p.citaProp; }
+      Store.save(p); delete S.rech[id];
+      S.apH[id] = hash(deseada(Store.get(id) || p));
+    }
+    async function call(path, body) {
+      try { return { ok: true, r: await api(path, { method: "POST", body }) }; }
+      catch (e) { if (!e.status || e.status >= 500 || e.status === 401) throw e; return { ok: false, status: e.status, e: e.data || {} }; }
+    }
+    async function reconcile() {
+      let n = 0;
+      for (const p of Store.list()) {
+        if (p.example || !S.sent[p.id] || S.outbox.some((c) => c.entity === "patient" && c.localId === p.id)) continue;
+        const L = deseada(p), h = hash(L);
+        if (h === (S.apH[p.id] || hash(null))) continue;
+        const srv = S.ap[p.id], idem = () => "ap_" + S.deviceId.slice(-10) + "_" + p.id.slice(-16) + "_" + (S.apN[p.id] || 0) + "_" + h;
+        let res = { ok: true, r: null };
+        if (!L) { if (activo(srv) && srv.date >= today()) res = await call("/v1/appointments/" + srv.appointmentId + "/cancel", { reason: "Quitada en el equipo" }); }
+        else if (L.k === "hold") {
+          if (activo(srv) && srv.date >= today()) { if (!(srv.status === "proposed" && srv.date === L.date && srv.time === L.time)) res = await call("/v1/appointments/" + srv.appointmentId + "/reschedule", { date: L.date, time: L.time, mode: "hold", reason: L.reason }); }
+          else res = await call("/v1/appointments/hold", { localId: p.id, date: L.date, time: L.time, reason: L.reason, idempotencyKey: idem() });
+        } else {
+          const same = srv && srv.date === L.date && srv.time === L.time;
+          if (srv && same && srv.status === "proposed") { res = await call("/v1/appointments/" + srv.appointmentId + "/confirm", {}); if (res.ok && L.att !== "confirmed") { S.ap[p.id] = res.r.appointment; res = await call("/v1/appointments/" + srv.appointmentId + "/attendance", { status: L.att }); } }
+          else if (srv && same && ["confirmed", "attended", "no_show"].includes(srv.status)) { if (srv.status !== L.att && L.date <= today()) res = await call("/v1/appointments/" + srv.appointmentId + "/attendance", { status: L.att }); }
+          else if (activo(srv) && srv.date >= today()) res = await call("/v1/appointments/" + srv.appointmentId + "/reschedule", { date: L.date, time: L.time, mode: "book", reason: L.reason });
+          else if (L.date >= today()) res = await call("/v1/appointments/book", { localId: p.id, date: L.date, time: L.time, reason: L.reason, idempotencyKey: idem() });
+          // una cita pasada que nunca llegó al servidor queda solo en el equipo (historia)
+        }
+        // Reintento tras perder la respuesta: el servidor ya tiene exactamente esta cita
+        if (!res.ok && res.status === 409 && res.e.appointment && L && res.e.appointment.date === L.date && res.e.appointment.time === L.time && res.e.appointment.status === (L.k === "hold" ? "proposed" : "confirmed")) res = { ok: true, r: { appointment: res.e.appointment } };
+        if (res.ok && res.r && res.r.appointment && (!srv || srv.appointmentId !== res.r.appointment.appointmentId)) S.apN[p.id] = (S.apN[p.id] || 0) + 1;
+        if (res.ok) { if (res.r && res.r.appointment) S.ap[p.id] = res.r.appointment; delete S.rech[p.id]; S.apH[p.id] = h; n++; }
+        else if (res.status === 404) { /* el paciente aún no está en el servidor: se reintenta */ }
+        else { S.rech[p.id] = { date: L ? L.date : "", time: L ? L.time : "", error: res.e.error || "rechazado", reason: res.e.reason || null, alternatives: res.e.alternatives || [], at: Date.now() }; S.apH[p.id] = h; if (res.e.appointment) S.ap[p.id] = res.e.appointment; n++; }
+        save();
+      }
+      return n;
+    }
+    async function refreshOcc() { const r = await api("/v1/slots?from=" + today()); S.occ = r.slots || []; S.occAt = Date.now(); save(); }
+    // Tras un cambio de cita en este equipo, se envía al servidor enseguida (si hay conexión)
+    let soon = null;
+    function touch(p) { if (!enrolled() || !p || !S.sent[p.id]) return; if (hash(deseada(p)) === (S.apH[p.id] || hash(null))) return; clearTimeout(soon); soon = setTimeout(() => syncNow(false), 1200); }
+
     async function syncNow(manual) {
       if (!enrolled() || busy) return;
       if (S.paused && !manual) return;
@@ -4963,9 +5064,12 @@ const HBFua = (() => {
         busy = true; status = "syncing"; paint();
         try {
           enqueue();
-          const pushed = await pushOutbox(), pulled = await pullChanges();
+          const pushed = await pushOutbox(); let pulled = await pullChanges();
+          const citas = await reconcile(); if (citas) pulled += await pullChanges();
+          await refreshOcc();
           S.last = Date.now(); S.lastError = ""; status = "ok"; save();
-          if (manual) toast("Sincronizado: " + pushed + " enviados, " + pulled + " recibidos");
+          if (manual) toast("Sincronizado: " + pushed + " enviados, " + citas + " citas, " + pulled + " recibidos");
+          const rn = Object.keys(S.rech).length; if (rn && !manual && citas) toast(rn === 1 ? "Una cita necesita reprogramarse: otro equipo ocupó el turno" : rn + " citas necesitan reprogramarse");
         } catch (e) { status = navigator.onLine ? "error" : "offline"; if (navigator.onLine) err(e.message || String(e)); save(); if (manual) toast("No se pudo sincronizar: " + (e.message || e)); }
         finally { busy = false; paint(); }
       };
@@ -4975,7 +5079,7 @@ const HBFua = (() => {
 
     function badge() {
       if (!enrolled()) return "";
-      const n = S.outbox.length, c = S.conflicts.length;
+      const n = S.outbox.length, c = S.conflicts.length + Object.keys(S.rech).length;
       const t = status === "syncing" ? "Sincronizando…" : status === "offline" ? "Sin conexión" + (n ? " · " + n + " pendientes" : "") : status === "error" ? "Error de sincronización" : S.paused ? "Sincronización en pausa" : S.last ? "Sincronizado " + new Date(S.last).toTimeString().slice(0, 5) : "Sin sincronizar";
       const tone = status === "error" || c ? "err" : status === "offline" || S.paused ? "warn" : "ok";
       return `<button class="hz-syncb" data-tone="${tone}" data-act="sync-panel" title="${esc(t)}">${esc(t)}${c ? " · " + c + " conflictos" : ""}</button>`;
@@ -5019,10 +5123,11 @@ const HBFua = (() => {
       A.abrirHoja(`<div class="hz-head" id="sy-panel"><h2>Sincronización</h2></div>
         <p class="hz-help">${badge().replace(/<[^>]+>/g, "")}</p>
         <div class="hz-row" style="flex-wrap:wrap;gap:8px">
-          <span class="hz-chip">Pendientes en cola: ${S.outbox.length}</span><span class="hz-chip">Conflictos: ${c.length}</span><span class="hz-chip">Errores: ${S.errors.length}</span>${S.remoteOnly ? `<span class="hz-chip">Solo en otros equipos: ${S.remoteOnly}</span>` : ""}
+          <span class="hz-chip">Pendientes en cola: ${S.outbox.length}</span><span class="hz-chip">Conflictos: ${c.length}</span><span class="hz-chip">Citas por reprogramar: ${Object.keys(S.rech).length}</span><span class="hz-chip">Turnos en el servidor: ${S.occ.length}</span><span class="hz-chip">Errores: ${S.errors.length}</span>${S.remoteOnly ? `<span class="hz-chip">Solo en otros equipos: ${S.remoteOnly}</span>` : ""}
         </div>
         <p class="hz-help">Equipo «${esc(S.deviceName)}» (${esc(S.role)}) · ${esc(S.apiBase)}<br>Piloto simulado: no se envían mensajes reales.</p>
         ${c.length ? `<h3 class="hz-sec">Conflictos por revisar</h3><p class="hz-help">El mismo dato cambió aquí y en otro equipo. No se pisó nada: elija en la ficha el dato correcto y guárdelo; se enviará como versión nueva.</p>` + c.slice(0, 30).map((x, i) => { const p = x.localId && Store.get(x.localId); return `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><b>${esc(p ? p.name : x.entity)}</b><small class="muted">Aquí: ${esc(x.mine && x.mine.phone ? x.mine.phone : JSON.stringify(x.mine || {}).slice(0, 60))} · Otro equipo: ${esc(x.server && x.server.phone ? x.server.phone : JSON.stringify(x.server || {}).slice(0, 60))}</small></span><span class="hz-acts" style="margin:0">${p ? `<button class="hz-btn" data-act="open" data-id="${esc(p.id)}">Abrir</button>` : ""}<button class="hz-mini" data-syc="${i}">Revisado</button></span></div>`; }).join("") : ""}
+        ${Object.keys(S.rech).length ? `<h3 class="hz-sec">Citas por reprogramar</h3>` + Object.keys(S.rech).map((id) => { const p = Store.get(id), r = S.rech[id]; return p ? `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><b>${esc(p.name)}</b><small class="sev-txt">${esc(API().diaTxt(r.date))} ${esc(r.time)}: ${esc(r.error === "slot_taken" ? "turno ocupado en otro equipo" : r.error)}</small></span><button class="hz-btn" data-act="open" data-id="${esc(p.id)}">Abrir</button></div>` : ""; }).join("") : ""}
         ${S.errors.length ? `<h3 class="hz-sec">Últimos errores</h3>` + S.errors.slice(0, 5).map((e) => `<p class="hz-help">${esc(new Date(e.at).toLocaleString())}: ${esc(e.m)}</p>`).join("") : ""}
         <div class="actions"><button class="btn primary" id="sy-now">Sincronizar ahora</button><button class="btn" id="sy-pause">${S.paused ? "Reanudar" : "Pausar"} sincronización</button><button class="btn" id="m-no">Cerrar</button></div>
         <div class="actions" style="margin-top:6px"><button class="btn" id="sy-out">Desconectar este equipo</button></div>`, (body) => {
@@ -5044,7 +5149,8 @@ const HBFua = (() => {
     window.addEventListener("offline", () => { status = "offline"; paint(); });
     // Arranque: cuando los pacientes ya cargaron
     setTimeout(function wait() { if (Store.status().text === "Cargando…" || typeof Cuadro === "undefined" || !Cuadro.syncApi) return setTimeout(wait, 500); paint(); if (enrolled()) { start(); syncNow(false); } }, 800);
-    return { panel, syncNow, paint, state: () => JSON.parse(JSON.stringify(Object.assign({}, S, { refresh: S.refresh ? "***" : "", access: S.access ? "***" : "" }))), enqueue };
+    const save0 = Store.save.bind(Store); Store.save = function (p) { const r = save0.apply(null, arguments); try { touch(p); } catch (e) { /* nada */ } return r; };
+    return { panel, syncNow, paint, ocupa, ocupados, rechazado, aviso, state: () => JSON.parse(JSON.stringify(Object.assign({}, S, { refresh: S.refresh ? "***" : "", access: S.access ? "***" : "" }))), enqueue };
   })();
   window.HSync = HSync;
   function latestRes(p) { return p.events.filter((e) => C.hasRes(e.res)).sort(C.byDate).pop() || null; }

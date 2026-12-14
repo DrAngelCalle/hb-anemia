@@ -3628,13 +3628,13 @@ const HBFua = (() => {
     function abrirMapa(adr) { const a = document.createElement("a"); a.href = mapsUrl(adr); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
     // Teléfonos: todos los números de 7 a 9 dígitos que tenga la ficha
     const telsOf = (s) => (String(s || "").match(/9\d{8}|\d{7,9}/g) || []).filter((x, i, a) => a.indexOf(x) === i);
-    function contactar(tel, nombre) {
+    function contactar(tel, nombre, pid) {
       const t = String(tel || "").replace(/\D/g, ""), msg = "Buen día, le saluda el CS La Huayrona sobre el control de anemia" + (nombre ? " de " + (HBFua.splitName(nombre).nombres || nombre) : "") + ".";
       $("modal-body").innerHTML = `<h2>Comunicarse${nombre ? " con la familia de " + esc(HBFua.splitName(nombre).nombres || nombre) : ""}</h2>
         <p class="hz-big-tel">${esc(t)}</p>
         <div class="hz-contact">
           <a class="hz-cbtn" href="tel:${t}">${ICO.tel}<span>Llamar</span></a>
-          <a class="hz-cbtn hz-wa" href="https://wa.me/${t.length === 9 ? "51" + t : t}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ICO.wa}<span>WhatsApp</span></a>
+          <a class="hz-cbtn hz-wa" ${pid ? `data-wapid="${esc(pid)}"` : ""} href="https://wa.me/${t.length === 9 ? "51" + t : t}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ICO.wa}<span>WhatsApp</span></a>
         </div>
         <div class="actions"><button class="btn" id="m-no">Cancelar</button></div>`;
       $("modal").hidden = false; $("m-no").onclick = closeModal;
@@ -3667,7 +3667,7 @@ const HBFua = (() => {
         <p class="hz-meta">${meta}</p>
         ${p.address ? `<p class="hz-meta"><a class="hz-addr" href="${esc(mapsUrl(p.address))}" target="_blank" rel="noopener" title="Ver en Google Maps">${ICO.pin}<span>${esc(p.address)}</span></a></p>` : ""}
         <div class="hz-acts">
-          ${tel ? `<a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar ${esc(tel)}</span></a><a class="hz-btn" href="https://wa.me/51${tel.length === 9 ? tel : ""}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ICO.wa}<span>WhatsApp</span></a>` : `<span class="hz-sub">Sin teléfono en la ficha</span>`}
+          ${tel ? `<a class="hz-btn" href="tel:${tel}">${ICO.tel}<span>Llamar ${esc(tel)}</span></a><a class="hz-btn" data-wapid="${esc(p.id)}" href="https://wa.me/51${tel.length === 9 ? tel : ""}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ICO.wa}<span>WhatsApp</span></a>` : `<span class="hz-sub">Sin teléfono en la ficha</span>`}
           ${tel ? (() => { const n = noContesta(p).length; return `<button class="hz-btn${n >= 2 ? " hz-btn-bad" : ""}" data-nc="1" data-id="${esc(p.id)}">${ICO.x}<span>No contestó${n ? " (" + n + ")" : ""}</span></button>${n ? `<button class="hz-btn" data-nc="ok" data-id="${esc(p.id)}">${ICO.ok}<span>Contestó</span></button><button class="hz-btn" data-nc="undo" data-id="${esc(p.id)}"><span>Deshacer intento</span></button>` : ""}`; })() : ""}
           <button class="hz-btn" data-prog="cita" data-id="${esc(p.id)}">${ICO.cal}<span>${p.citaProg && p.citaProg.date >= C.today() ? "Cambiar cita" : "Citar"}</span></button>
           <button class="hz-btn" data-prog="visita" data-id="${esc(p.id)}">${ICO.home}<span>${p.visitaProg && p.visitaProg.date >= C.today() ? "Cambiar visita" : "Programar visita"}</span></button>
@@ -3824,9 +3824,41 @@ const HBFua = (() => {
       return out;
     }
     // A quién citar: plan de hoy (llamar o citar), citas de entrega de los próximos 7 días, inasistencias de hasta 90 días y abandono a rescatar
-    function candidatos() {
-      const t = C.today(), P = planCache(t), M = new Map();
-      const put = (p, I, motivo, k) => { if (p.citaProg && p.citaProg.date >= t) return; const o = M.get(p.id); if (o) { if (!o.motivo.includes(motivo)) o.motivo += " y " + motivo; o.k = Math.min(o.k, k); } else M.set(p.id, { p, I, motivo, k }); };
+    /* ---- Ya contactados: si se le escribió después de su última atención, no vuelve a «Por citar»
+       hasta que venga (nueva atención) o hasta que usted pulse «Volver a citar». Incluye fichas
+       duplicadas del mismo niño (mismo DNI, o mismo teléfono y mismo primer nombre). ---- */
+    const d10 = (x) => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}/.test(x) ? (x.length >= 16 ? x.slice(0, 16) : x.slice(0, 10) + "T00:00") : "");
+    function ultimoMsj(p) {
+      const c = p.citaProg || {}, r = p.citaProp || {};
+      return [d10(r.enviado), d10(c.waEnviado), d10(c.at), d10(c.recordado), d10(c.faltaMsg), d10(p.waUlt)].filter(Boolean).sort().pop() || "";
+    }
+    function contactoPropio(p) {
+      const m = ultimoMsj(p); if (!m) return "";
+      if (p.recitar && p.recitar >= m) return "";
+      const c = p.citaProg, vino = [lastContact(p), c && c.asistio === true ? c.date : ""].filter(Boolean).sort().pop() || "";
+      return m.slice(0, 10) >= vino ? m : "";
+    }
+    let contMemo = null;
+    // Cualquier WhatsApp abierto desde una ficha o lista queda registrado como mensaje enviado
+    document.addEventListener("click", (e) => { const a = e.target && e.target.closest && e.target.closest("[data-wapid]"); if (!a) return; const p = Store.get(a.dataset.wapid); if (p) { p.waUlt = ahora(); Store.save(p); contMemo = null; } }, true);
+    function contactados() {
+      const k = Store.list().length + "|" + (Store.status().text || "") + "|" + C.today();
+      if (contMemo && contMemo.k === k && contMemo.at > Date.now() - 1500) return contMemo.m;
+      const m = new Map(), porDni = new Map(), porTel = new Map();
+      const nom1 = (p) => (HBFua.splitName(p.name).nombres || "").split(/\s+/)[0].toUpperCase();
+      const L = Store.list().filter((p) => !p.example);
+      L.forEach((p) => { const f = contactoPropio(p); if (!f) return; m.set(p.id, f);
+        if (/^\d{8}$/.test(p.dni || "")) porDni.set(p.dni, f);
+        const tel = telOf(p.phone1); if (tel && nom1(p)) porTel.set(tel + "|" + nom1(p), f); });
+      L.forEach((p) => { if (m.has(p.id)) return;
+        const f = (/^\d{8}$/.test(p.dni || "") && porDni.get(p.dni)) || (telOf(p.phone1) && nom1(p) && porTel.get(telOf(p.phone1) + "|" + nom1(p)));
+        if (f && !(p.recitar && p.recitar >= f) && f.slice(0, 10) >= (lastContact(p) || "")) m.set(p.id, f); });
+      contMemo = { k, at: Date.now(), m };
+      return m;
+    }
+    function candidatos(todos) {
+      const t = C.today(), P = planCache(t), M = new Map(), YA = todos ? new Map() : contactados();
+      const put = (p, I, motivo, k) => { if (p.citaProg && p.citaProg.date >= t) return; if (YA.has(p.id)) return; const o = M.get(p.id); if (o) { if (!o.motivo.includes(motivo)) o.motivo += " y " + motivo; o.k = Math.min(o.k, k); } else M.set(p.id, { p, I, motivo, k }); };
       P.citar.forEach((x) => put(x.p, x.I, /Hb/.test(x.why) ? "su control de hemoglobina" : "su control de anemia", x.k));
       const G = porSF();
       Object.values(G).forEach((o) => ["sf1", "sf2", "sf3", "sf4", "sf5", "sf6", "aband"].forEach((k) => (o[k] || []).forEach((x) => {
@@ -3926,14 +3958,14 @@ const HBFua = (() => {
           const o = ocupante(date, hora, p.id);
           if (o) { const alt = turnos(cfg, p.id).find((l) => !cola.some((x, k) => k > i && x.slot === l.date + "|" + l.hora)); if (!alt) { toast("Ese turno " + ocupaTxt(o) + " y no quedan libres."); return; } c.slot = alt.date + "|" + alt.hora; toast("Ese turno " + ocupaTxt(o) + ": se cambió al " + diaTxt(alt.date) + " " + alt.hora); cadena(cola, i); return; }
           const a = document.createElement("a"); a.href = "https://wa.me/" + (tel.length === 9 ? "51" + tel : tel) + "?text=" + encodeURIComponent(mensaje(p, date, hora, c.motivo, cfg)); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
-          c.prev = p.citaProp || null; p.citaProp = { date, hora, motivo: c.motivo, enviado: ahora(), via: "whatsapp" }; Store.save(p); c.est = "ok";
+          c.prev = p.citaProp || null; p.citaProp = { date, hora, motivo: c.motivo, enviado: ahora(), via: "whatsapp" }; Store.save(p); c.est = "ok"; contMemo = null;
           planMemo = null; pendMemo = null; infoMemo = null;
           setTimeout(() => cadena(cola, i + 1), 700);
         };
         $("cad-skip").onclick = () => { c.est = "salto"; cadena(cola, i + 1); };
         $("cad-fin").onclick = () => { cola.slice(i).forEach((x) => { if (!x.est) x.est = "salto"; }); cadena(cola, cola.length); };
         if ($("cad-undo")) $("cad-undo").onclick = () => {
-          if (antP) { if (ant.prev) antP.citaProp = ant.prev; else delete antP.citaProp; Store.save(antP); }
+          if (antP) { if (ant.prev) antP.citaProp = ant.prev; else delete antP.citaProp; Store.save(antP); contMemo = null; }
           ant.est = ""; planMemo = null; pendMemo = null; infoMemo = null; toast("Cita deshecha"); cadena(cola, i - 1);
         };
       });
@@ -3980,7 +4012,7 @@ const HBFua = (() => {
     /* ---- Agendar una cita en un turno libre (desde la búsqueda, la ficha o el plan) ---- */
     const abrirWa = (p, date, hora, motivo, cfg) => { const tel = telOf(p.phone1); if (!tel) return false; const a = document.createElement("a"); a.href = "https://wa.me/" + (tel.length === 9 ? "51" + tel : tel) + "?text=" + encodeURIComponent(mensaje(p, date, hora, motivo, cfg)); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); return true; };
     function motivoDe(p) {
-      const c = candidatos().find((x) => x.p.id === p.id); if (c) return c.motivo;
+      const c = candidatos(true).find((x) => x.p.id === p.id); if (c) return c.motivo;
       const x = infoMapa().M.get(p.id), I = x && x.I;
       if (I && I.n) return I.n >= 6 ? "su control de hemoglobina de fin de tratamiento" : "la entrega de su suplemento de hierro (SF" + (I.n + 1) + ")";
       return "su control de anemia";
@@ -3991,7 +4023,7 @@ const HBFua = (() => {
       const cfg = citCfg(), o = ocupante(date, hora, p.id);
       if (o) { toast("No se envió: el turno del " + diaTxt(date) + " " + hora + " " + ocupaTxt(o) + ". Elija otro."); return false; }
       if (abrir) abrirWa(p, date, hora, motivo, cfg);
-      p.citaProp = { date, hora, motivo, enviado: ahora(), via: via || "whatsapp" }; Store.save(p);
+      p.citaProp = { date, hora, motivo, enviado: ahora(), via: via || "whatsapp" }; Store.save(p); contMemo = null;
       planMemo = null; pendMemo = null; infoMemo = null; return true;
     }
     const propVigente = (p) => p.citaProp && p.citaProp.date ? p.citaProp : null;
@@ -4068,7 +4100,7 @@ const HBFua = (() => {
         if ($("ag-ya")) $("ag-ya").onclick = () => { if (!sel) return; if (!proponer(p, sel[0], sel[1], mot(), false)) return; toast("Marcado como enviado por WhatsApp"); render(false); agendar(id, volver); };
         $("ag-ok").onclick = () => { if (!sel) return; const habia = !!pr; if (!citado(p, sel[0], sel[1], mot())) return; render(false); habia ? fin() : avisoCita(p, volver); };
         if ($("ag-del")) $("ag-del").onclick = () => { delete p.citaProg; Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Cita quitada: el turno quedó libre"); fin(); };
-        if ($("ag-dp")) $("ag-dp").onclick = () => { delete p.citaProp; Store.save(p); planMemo = null; pendMemo = null; infoMemo = null; toast("Envío quitado"); render(false); agendar(id, volver); };
+        if ($("ag-dp")) $("ag-dp").onclick = () => { delete p.citaProp; Store.save(p); contMemo = null; planMemo = null; pendMemo = null; infoMemo = null; toast("Envío quitado"); render(false); agendar(id, volver); };
         $("ag-otra").onclick = () => progDialog(id, "cita", () => agendar(id, volver), true);
         body.querySelectorAll("[data-hl]").forEach((b) => b.addEventListener("click", () => horariosHoja(b.dataset.hl, p, () => agendar(id, volver))));
         body.querySelectorAll("[data-agd]").forEach((b) => b.addEventListener("click", () => { agDia[id] = b.dataset.agd; agendar(id, volver); }));
@@ -4239,7 +4271,7 @@ const HBFua = (() => {
       $("tw-add").onclick = () => trabajoPicker(d, vuelve);
       box.querySelectorAll("[data-twchk]").forEach((c) => c.addEventListener("change", () => { trabajoSet(d, trabajoDia(d).map((x) => (x.id === c.dataset.twchk ? Object.assign({}, x, { done: c.checked }) : x))); vuelve(); }));
       box.querySelectorAll("[data-twdel]").forEach((b) => b.addEventListener("click", () => { trabajoSet(d, trabajoDia(d).filter((x) => x.id !== b.dataset.twdel)); vuelve(); }));
-      box.querySelectorAll("[data-twc]").forEach((b) => b.addEventListener("click", () => { const p = Store.list().find((y) => y.id === b.dataset.twc); if (p) contactar(telOf(p.phone1), p.name); }));
+      box.querySelectorAll("[data-twc]").forEach((b) => b.addEventListener("click", () => { const p = Store.list().find((y) => y.id === b.dataset.twc); if (p) contactar(telOf(p.phone1), p.name, p.id); }));
       box.querySelectorAll(".hz-tw [data-act='open']").forEach((b) => b.addEventListener("click", () => closeModal()));
       if ($("cal-rec")) $("cal-rec").onclick = () => recordatorios(d, () => { calDia = d; citador("cal"); });
       if ($("cal-hl")) $("cal-hl").onclick = () => horariosHoja(d, null, () => { calDia = d; citador("cal"); });
@@ -4307,9 +4339,14 @@ const HBFua = (() => {
           const libresP = libres.filter((l) => l.date === citDia);
           const esperan = esperanT.filter((x) => x.citaProp.date === citDia || x.citaProp.date < t || !turnoLibre(x.citaProp.date, x.citaProp.hora, x.id));
           const prop = cand.filter((x) => !propVigente(x.p)).map((x, i) => Object.assign({}, x, { slot: libresP[i] || null }));
+          const YA = contactados(), espIds = new Set(esperanT.map((x) => x.id));
+          const yaL = Store.list().filter((p) => YA.has(p.id) && !espIds.has(p.id) && !(p.citaProg && p.citaProg.date >= t)).sort((a, b) => (YA.get(a.id) < YA.get(b.id) ? 1 : -1));
+          const yaHtml = yaL.length ? `<details class="hz-ya" style="margin:10px 0"><summary class="hz-sec" style="cursor:pointer">Ya les escribió y aún no vuelven (${yaL.length})</summary><p class="hz-help">No vuelven a salir en «Por citar» hasta que se registre una nueva atención. Si necesita escribirles otra vez, pulse «Volver a citar».</p>` +
+            yaL.slice(0, 80).map((x) => `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><span class="hz-nrow"><button class="hz-name" data-act="open" data-id="${esc(x.id)}">${esc(x.name)}</button>${nt(x.id)}</span><small class="muted">${esc([x.dni ? "DNI " + x.dni : "", "último mensaje " + diaTxt(YA.get(x.id).slice(0, 10)), x.citaProg && x.citaProg.date < t ? "cita del " + diaTxt(x.citaProg.date) + (x.citaProg.asistio === false ? " (no asistió)" : "") : ""].filter(Boolean).join(" · "))}</small></span><button class="hz-btn" data-recit="${esc(x.id)}">Volver a citar</button></div>`).join("") + (yaL.length > 80 ? `<p class="hz-help">… y ${yaL.length - 80} más.</p>` : "") + `</details>` : "";
           const conTel = prop.filter((x) => x.slot && telOf(x.p.phone1)).length;
           cb.innerHTML = (diasL.length ? `<h3 class="hz-sec" style="margin-top:4px">Elija el día para citar</h3>` + bar.html + `<p class="hz-help"><b>${esc(largo(citDia).replace(/^./, (c) => c.toUpperCase()))}</b>: ${libresP.length} turnos libres${espDia(citDia) ? " · " + espDia(citDia) + " esperan respuesta" : ""}. <button class="hz-mini" id="ct-hl">Copiar horarios libres de este día</button></p>` : "") +
             (esperan.length ? `<h3 class="hz-sec">WhatsApp realizado: esperan respuesta (${esperan.length})</h3><p class="hz-help">Cada turno queda reservado 24 horas desde el envío; si no marca «Citado», se libera para otro niño.</p>` + esperan.map((x) => `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><span class="hz-nrow"><button class="hz-name" data-act="open" data-id="${esc(x.id)}">${esc(x.name)}</button>${nt(x.id)}</span><small class="muted">${esc([x.dni ? "DNI " + x.dni : "", "propuesta " + diaTxt(x.citaProp.date) + " " + (x.citaProp.hora || ""), "enviado " + horaTxt(x.citaProp.enviado)].filter(Boolean).join(" · "))}</small>${x.citaProp.date < t || !turnoLibre(x.citaProp.date, x.citaProp.hora, x.id) ? `<small class="sev-txt">Elija otro turno</small>` : ""}</span><span class="hz-acts" style="margin:0"><button class="hz-btn hz-ok" data-ctdo="${esc(x.id)}">${ICO.ok}<span>Citado</span></button><button class="hz-btn" data-ag2="${esc(x.id)}">Otro turno</button></span></div>`).join("") : "") +
+            yaHtml +
             (libres.length ? `<h3 class="hz-sec">Niños por citar el ${esc(diaTxt(citDia))}</h3><p class="hz-help">Primero los más urgentes; cada uno ya tiene asignado un turno libre de ese día.</p>` : `<p class="hz-empty">No quedan turnos libres. Amplíe el horario en «Horario».</p>`) +
             (conTel ? `<div class="hz-cadbar"><div class="hz-row hz-botbar"><label class="field" style="flex:0 0 110px"><span>Cuántos</span><select id="cad-n">${[5, 10, 15, 20, 30].filter((n, i) => i === 0 || n <= conTel).map((n) => `<option value="${n}" ${n === 10 ? "selected" : ""}>${Math.min(n, conTel)}</option>`).join("")}</select></label><button class="btn primary" id="cad-go">${ICO.wa} Citar en cadena</button></div><p class="hz-help">La app le abre WhatsApp con el mensaje listo, niño por niño. Usted pulsa enviar, vuelve a la app y ya está el siguiente.</p></div>` : "") +
             (botCfg() && conTel ? `<div class="hz-row hz-botbar"><label class="field" style="flex:0 0 120px"><span>Cuántos</span><select id="ct-n">${[5, 10, 20, 30].filter((n) => n <= Math.max(5, conTel)).map((n) => `<option ${n === 10 ? "selected" : ""}>${Math.min(n, conTel)}</option>`).join("")}</select></label><button class="btn primary" id="ct-all">Enviar por el bot a los primeros</button></div><p class="hz-help">El bot envía la plantilla aprobada y responde solo a «SÍ» o «otro día». Las respuestas llegan a la Agenda.</p>` : "") +
@@ -4354,6 +4391,7 @@ const HBFua = (() => {
             planMemo = null; pendMemo = null; infoMemo = null; toast(ok + " citas enviadas por el bot"); citador();
           };
           cb.querySelectorAll("[data-citok]").forEach((b) => b.addEventListener("click", () => guardar(b.dataset.citok, b.dataset.mot, false)));
+          cb.querySelectorAll("[data-recit]").forEach((b) => b.addEventListener("click", () => { const x = Store.get(b.dataset.recit); if (!x) return; x.recitar = ahora(); Store.save(x); contMemo = null; toast("Vuelve a la lista «Por citar»"); citador("citar"); }));
           cb.querySelectorAll("[data-ctdo]").forEach((b) => b.addEventListener("click", () => { const x = Store.list().find((y) => y.id === b.dataset.ctdo); if (!x || !x.citaProp) return; const c = x.citaProp; if (c.date < t || !turnoLibre(c.date, c.hora, x.id)) { agendar(x.id, () => citador("citar")); return; } if (citado(x, c.date, c.hora, c.motivo)) citador("citar"); }));
           cb.querySelectorAll("[data-ag2]").forEach((b) => b.addEventListener("click", () => agendar(b.dataset.ag2, () => citador("citar"))));
           cb.querySelectorAll("[data-ctd]").forEach((b) => b.addEventListener("click", () => { citDia = b.dataset.ctd; citador("citar"); }));

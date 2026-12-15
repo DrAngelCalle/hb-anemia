@@ -4791,11 +4791,19 @@ const HBFua = (() => {
     let eduMsj = null;
     const eduLists = () => (Store.meta().difusion || []).slice();
     const eduSave = (L) => Store.setMeta("difusion", L.slice(-40));
+    const EDU_MIN = 40;
     function eduTexto(l) {
-      const cfg = citCfg();
-      const cuando = String(l.cuando || "").trim().replace(/\.+$/, "");
-      return "Buen día. Le saluda el " + cfg.medico + " del " + cfg.lugar + ". Le invitamos a la sesión educativa" + (l.tema ? " «" + l.tema + "»" : "") + (cuando ? ", " + cuando : "") + ". Es gratuita y es para las mamás, papás y cuidadores de los niños.\n\nIngrese aquí: " + l.link +
-        "\n\nPara seguir recibiendo nuestros avisos, guarde este número en sus contactos.";
+      const cfg = citCfg(), h = new Date().getHours();
+      const saludo = h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+      const lugar = String(cfg.lugar || "").replace(/^CS\b/, "C. S.");
+      const fecha = l.fecha ? largo(l.fecha) : String(l.cuando || "").replace(/\.+$/, "");
+      const hora = l.hora ? horaTxt12(l.hora).replace(/\.$/, "") : "";
+      const antes = l.hora ? horaTxt12(hm(toMin(l.hora) - 10)).replace(/\.$/, "") : "";
+      return saludo + ", soy el " + cfg.medico + " del " + lugar + ". Como parte de la promoción de la salud, se le invita a usted a participar de la sesión educativa sobre «" + (l.tema || "salud y nutrición infantil") + "»" +
+        (fecha ? " el día " + fecha : "") + (hora ? " a las " + hora + "." : ".") + " Se le pide ingresar 10 minutos antes de la hora programada" + (antes ? " (a las " + antes + ".)." : ".") +
+        "\n\nPara confirmar su asistencia, por favor respóndanos este mensaje con los siguientes datos:\n• Nombre completo\n• Edad\n• DNI\n• Fecha de nacimiento" +
+        (l.link ? "\n\nLink de la reunión (Google Meet): " + l.link + "\nRecuerde ingresar al link 10 minutos antes de la hora programada." : "\n\nEl link de Google Meet se le compartirá antes de la reunión. Recuerde ingresar 10 minutos antes de la hora programada.") +
+        "\n\n¡Gracias!";
     }
     function eduArmar(o) {
       const t = C.today(), X = infoMapa(), usados = new Set(), prevPor = new Map();
@@ -4826,52 +4834,49 @@ const HBFua = (() => {
       const L = eduLists();
       if (id) { const l = L.find((x) => x.id === id); if (l) return eduVer(l); }
       const ult = L[L.length - 1] || {};
-      abrirHoja(`<div class="hz-head"><h2>Lista de difusión · sesiones educativas</h2></div>
-        <p class="hz-help">La app arma la lista con las familias de los niños (un número por familia), le prepara el mensaje con el link y el archivo de contactos para crear la lista de difusión en WhatsApp.</p>
-        <label class="field"><span>Link de la sesión (Zoom, Meet, YouTube, Facebook…)</span><input id="ed-link" inputmode="url" placeholder="https://…" value="${esc(ult.link || "")}"></label>
-        <label class="field"><span>Tema</span><input id="ed-tema" placeholder="Ej.: Alimentos ricos en hierro" value=""></label>
-        <label class="field"><span>Día y hora (como lo leerá la mamá)</span><input id="ed-cuando" placeholder="Ej.: el jueves 17 de diciembre a las 3:00 p. m."></label>
+      abrirHoja(`<div class="hz-head"><h2>Sesión educativa · invitar en cadena</h2></div>
+        <p class="hz-help">La app arma la lista de familias (un celular por familia, mínimo ${EDU_MIN}) y le abre WhatsApp con la invitación lista, una por una, como en «Citar en cadena».</p>
+        <label class="field"><span>Tema de la sesión</span><input id="ed-tema" placeholder="Ej.: Alimentos ricos en hierro"></label>
+        <div class="hz-row" style="gap:8px"><label class="field" style="flex:1"><span>Fecha</span><input id="ed-fecha" type="date" min="${C.today()}"></label><label class="field" style="flex:1"><span>Hora</span><input id="ed-hora" type="time" step="300"></label></div>
+        <label class="field"><span>Link de la reunión (Google Meet)</span><input id="ed-link" inputmode="url" placeholder="https://meet.google.com/…" value="${esc(ult.link || "")}"><small>Si aún no lo tiene, déjelo vacío: el mensaje dirá que se compartirá antes de la reunión.</small></label>
         <label class="field"><span>Para quiénes</span><select id="ed-grupo">${EDU_GRUPOS.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label>
-        <label class="field"><span>Cuántas familias (mínimo 30, máximo 256 por lista de WhatsApp)</span><input id="ed-n" type="number" min="30" max="256" value="30"></label>
-        <label class="check" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ed-norep" checked> No repetir familias que ya estuvieron en otra lista</label>
+        <label class="field"><span>Cuántas familias invitar (mínimo ${EDU_MIN})</span><input id="ed-n" type="number" min="${EDU_MIN}" max="300" value="${EDU_MIN}"></label>
+        <label class="check" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ed-norep" checked> No repetir familias ya invitadas a otra sesión</label>
         <p class="hz-help" id="ed-cnt"></p>
-        <div class="actions"><button class="btn primary" id="ed-go">Crear la lista</button><button class="btn" id="m-no">Cerrar</button></div>
-        ${L.length ? `<h3 class="hz-sec">Listas anteriores</h3>` + L.slice().reverse().map((l) => `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><b>${esc(l.cod)} · ${esc(l.tema || "Sesión educativa")}</b><small class="muted">${esc(diaTxt(l.at.slice(0, 10)))} · ${l.items.length} familias · ${l.items.filter((x) => x.env).length} enviados uno por uno</small></span><button class="hz-btn" data-edv="${esc(l.id)}">Abrir</button></div>`).join("") : ""}`, (body) => {
+        <div class="actions"><button class="btn primary" id="ed-go">${ICO.wa} Crear y enviar en cadena</button><button class="btn" id="ed-ver">Ver el mensaje</button><button class="btn" id="m-no">Cerrar</button></div>
+        <div id="ed-prev"></div>
+        ${L.length ? `<h3 class="hz-sec">Listas anteriores</h3>` + L.slice().reverse().map((l) => `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><b>${esc(l.cod)} · ${esc(l.tema || "Sesión educativa")}</b><small class="muted">${esc(l.fecha ? "sesión " + diaTxt(l.fecha) + (l.hora ? " " + l.hora : "") : "creada " + diaTxt(l.at.slice(0, 10)))} · ${l.items.filter((x) => x.env).length} de ${l.items.length} enviados</small></span><button class="hz-btn" data-edv="${esc(l.id)}">Abrir</button></div>`).join("") : ""}`, (body) => {
         $("m-no").onclick = closeModal;
-        const cuenta = () => { const n = eduArmar({ grupo: $("ed-grupo").value, norep: $("ed-norep").checked }).length; $("ed-cnt").innerHTML = `Hay <b>${n}</b> familias disponibles con celular para este grupo.` + (n < 30 ? ` <span class="sev-txt">Son menos de 30: desmarque «No repetir» o elija «Todos».</span>` : ""); };
+        const cuenta = () => { const n = eduArmar({ grupo: $("ed-grupo").value, norep: $("ed-norep").checked }).length; $("ed-cnt").innerHTML = `Hay <b>${n}</b> familias disponibles con celular para este grupo.` + (n < EDU_MIN ? ` <span class="sev-txt">Son menos de ${EDU_MIN}: desmarque «No repetir» o elija «Todos».</span>` : ""); };
+        const datos = () => ({ tema: $("ed-tema").value.trim(), fecha: $("ed-fecha").value, hora: $("ed-hora").value, link: $("ed-link").value.trim() });
+        $("ed-ver").onclick = () => { $("ed-prev").innerHTML = `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;font-size:14px;white-space:pre-wrap;margin-top:8px">${esc(eduTexto(datos()))}</div>`; };
         $("ed-grupo").onchange = cuenta; $("ed-norep").onchange = cuenta; cuenta();
         body.querySelectorAll("[data-edv]").forEach((b) => b.addEventListener("click", () => difusion(b.dataset.edv)));
         $("ed-go").onclick = () => {
-          const link = $("ed-link").value.trim(), n = Math.max(30, Math.min(256, Math.round(C.num($("ed-n").value) || 30)));
-          if (!/^https?:\/\/\S+\.\S+/.test(link)) { toast("Pegue el link completo de la sesión (empieza con https://)"); $("ed-link").focus(); return; }
+          const D = datos(), link = D.link, n = Math.max(EDU_MIN, Math.min(300, Math.round(C.num($("ed-n").value) || EDU_MIN)));
+          if (!D.tema) { toast("Escriba el tema de la sesión"); $("ed-tema").focus(); return; }
+          if (!D.fecha || D.fecha < C.today()) { toast("Elija la fecha de la sesión"); $("ed-fecha").focus(); return; }
+          if (!D.hora) { toast("Elija la hora de la sesión"); $("ed-hora").focus(); return; }
+          if (link && !/^https?:\/\/\S+\.\S+/.test(link)) { toast("El link debe empezar con https://"); $("ed-link").focus(); return; }
           const fams = eduArmar({ grupo: $("ed-grupo").value, norep: $("ed-norep").checked });
           if (!fams.length) { toast("No hay familias con celular para ese grupo"); return; }
           const num = (Store.meta().difusionN || 0) + 1; Store.setMeta("difusionN", num);
-          const l = { id: "edu" + Date.now().toString(36), n: num, cod: "EDU" + num, at: new Date().toISOString(), tema: $("ed-tema").value.trim(), cuando: $("ed-cuando").value.trim(), link, grupo: $("ed-grupo").value,
+          const l = { id: "edu" + Date.now().toString(36), n: num, cod: "EDU" + num, at: new Date().toISOString(), tema: D.tema, fecha: D.fecha, hora: D.hora, link, grupo: $("ed-grupo").value,
             items: fams.slice(0, n).map((f) => ({ tel: f.tel, ids: f.ids, env: false })) };
           const L2 = eduLists(); L2.push(l); eduSave(L2);
-          toast("Lista " + l.cod + " creada con " + l.items.length + " familias" + (l.items.length < 30 ? " (no alcanzan 30)" : ""));
-          eduVer(l);
+          toast("Invitación " + l.cod + ": " + l.items.length + " familias" + (l.items.length < EDU_MIN ? " (no alcanzan " + EDU_MIN + ")" : ""));
+          eduCadena(l, 0);
         };
       });
     }
     function eduVer(l) {
       const txt = eduTexto(l), env = l.items.filter((x) => x.env).length;
       abrirHoja(`<div class="hz-head"><h2>${esc(l.cod)} · ${l.items.length} familias</h2></div>
-        <p class="hz-help">${esc(l.tema || "Sesión educativa")}${l.cuando ? " · " + esc(l.cuando) : ""}</p>
+        <p class="hz-help">${esc(l.tema || "Sesión educativa")}${l.fecha ? " · " + esc(largo(l.fecha)) + (l.hora ? " · " + esc(horaTxt12(l.hora)) : "") : l.cuando ? " · " + esc(l.cuando) : ""}</p>
         <div class="hz-card" style="border:1px solid var(--line);border-radius:12px;padding:10px;font-size:14px;white-space:pre-wrap">${esc(txt)}</div>
         <div class="actions" style="margin-top:8px"><button class="btn" id="ed-copy">Copiar mensaje</button></div>
-        <h3 class="hz-sec">Opción 1 · Lista de difusión de WhatsApp</h3>
-        <ol class="hz-help" style="padding-left:18px;margin:0">
-          <li>Pulse <b>Guardar contactos</b> y elija <b>Contactos</b> (o abra el archivo descargado). Se guardan como «${esc(l.cod)} Familia de …».</li>
-          <li>En WhatsApp Business: <b>⋮ › Nueva difusión</b>, busque <b>${esc(l.cod)}</b> y marque a todos.</li>
-          <li>Pegue el mensaje y envíe.</li>
-        </ol>
-        <p class="hz-help"><b>Ojo:</b> WhatsApp solo entrega la difusión a quienes tienen guardado su número. A los demás no les llega y no avisa.</p>
-        <div class="actions" style="margin-top:4px"><button class="btn primary" id="ed-vcf">Guardar contactos (${l.items.length})</button></div>
-        <h3 class="hz-sec">Opción 2 · Enviar uno por uno (llega a todos)</h3>
-        <p class="hz-help">La app abre WhatsApp con el mensaje listo para cada familia; usted pulsa enviar y vuelve. ${env} de ${l.items.length} enviados.</p>
-        <div class="actions" style="margin-top:4px"><button class="btn" id="ed-cad">${ICO.wa} ${env ? "Continuar" : "Enviar uno por uno"}</button></div>
+        <p class="hz-help">${env} de ${l.items.length} familias ya invitadas.</p>
+        <div class="actions" style="margin-top:4px"><button class="btn primary" id="ed-cad">${ICO.wa} ${env ? "Continuar la cadena" : "Enviar en cadena"}</button><button class="btn" id="ed-vcf">Guardar contactos (.vcf)</button></div>
         <details style="margin-top:10px"><summary class="hz-sec" style="cursor:pointer">Ver las ${l.items.length} familias</summary>
         ${l.items.map((it, i) => { const ps = it.ids.map((x) => Store.get(x)).filter(Boolean); return `<div class="hz-agrow" style="grid-template-columns:1fr auto"><span class="hz-agn"><b>${ps.map((p) => esc(p.name)).join("<br>") || "—"}</b><small class="muted">${esc(it.tel)}${it.env ? " · enviado" : ""}</small></span><button class="hz-mini" data-edq="${i}">Quitar</button></div>`; }).join("")}</details>
         <div class="actions"><button class="btn" id="ed-back">Volver</button><button class="btn" id="ed-del">Borrar lista</button><button class="btn" id="m-no">Cerrar</button></div>`, (body) => {
@@ -4885,13 +4890,14 @@ const HBFua = (() => {
       });
     }
     function eduCadena(l, i) {
-      if (i < 0 || i >= l.items.length) { toast("Lista " + l.cod + ": enviados a todos"); eduVer(l); return; }
+      if (i < 0 || i >= l.items.length) { toast(l.cod + ": invitación enviada a todas las familias"); eduVer(l); return; }
       const it = l.items[i], ps = it.ids.map((x) => Store.get(x)).filter(Boolean), env = l.items.filter((x) => x.env).length;
-      abrirHoja(`<div class="hz-head"><h2>${esc(l.cod)} · enviar uno por uno</h2>
+      abrirHoja(`<div class="hz-head"><h2>Invitar en cadena · ${esc(l.tema || l.cod)}</h2>
           <div class="hz-prog"><span>${i + 1} de ${l.items.length}</span><span class="hz-bar"><i style="width:${Math.round(env / l.items.length * 100)}%"></i></span><span>${env} enviados</span></div></div>
-        <article class="hz-pc hz-ok"><div class="hz-pc-top"><b style="font-size:17px">${ps.map((p) => esc(p.name)).join("<br>")}</b></div><p class="hz-meta">WhatsApp ${esc(it.tel)}</p></article>
+        <article class="hz-pc hz-ok"><div class="hz-pc-top"><b style="font-size:17px">${ps.map((p) => esc(p.name)).join("<br>")}</b></div><p class="hz-why">Sesión del ${esc(l.fecha ? largo(l.fecha) : "")}${l.hora ? " · " + esc(horaTxt12(l.hora)) : ""}</p><p class="hz-meta">WhatsApp ${esc(it.tel)}</p></article>
         <button class="btn primary hz-cadwa" id="ec-wa">${ICO.wa} Abrir WhatsApp y enviar</button>
-        <div class="actions"><button class="btn" id="ec-skip">Saltar</button><button class="btn" id="ec-fin">Terminar</button></div>`, () => {
+        <div class="actions"><button class="btn" id="ec-skip">Saltar esta familia</button><button class="btn" id="ec-fin">Terminar</button></div>
+        <p class="hz-help">Al pulsar el botón verde se abre WhatsApp con la invitación lista; envíela y vuelva a la app: ya estará la siguiente familia.</p>`, () => {
         const sig = () => { const L = eduLists(), k = L.findIndex((x) => x.id === l.id); if (k >= 0) l = L[k]; let j = i + 1; while (j < l.items.length && l.items[j].env) j++; eduCadena(l, j < l.items.length ? j : l.items.findIndex((x) => !x.env)); };
         $("ec-wa").onclick = () => { waTexto(it.tel, eduTexto(l)); const L = eduLists(), k = L.findIndex((x) => x.id === l.id); if (k >= 0) { L[k].items[i].env = true; L[k].items[i].at = new Date().toISOString(); eduSave(L); l = L[k]; } setTimeout(sig, 600); };
         $("ec-skip").onclick = () => { let j = i + 1; while (j < l.items.length && l.items[j].env) j++; if (j >= l.items.length) { eduVer(l); return; } eduCadena(l, j); };
@@ -7762,7 +7768,7 @@ const HBFua = (() => {
         ${item('data-act="ses-new" id="mas-ses-new"', '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>', "Registrar sesión educativa", "")}
         ${item('data-act="backup" id="mas-backup"', '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>', "Respaldo completo", "Pacientes, configuración y fotos")}
         ${item('data-act="restore" id="mas-restore"', '<path d="M12 20V9M7.5 13.5 12 9l4.5 4.5"/><path d="M5 5h14"/>', "Restaurar respaldo", "Pide confirmación antes de elegir el archivo")}
-        ${item('data-act="edu-difusion" id="mas-edu"', '<path d="M3 11l18-7v16L3 13z"/><path d="M7 13v5a2 2 0 0 0 4 0v-4"/>', "Lista de difusión: sesiones educativas", "Arma la lista de familias y el mensaje con el link")}
+        ${item('data-act="edu-difusion" id="mas-edu"', '<path d="M3 11l18-7v16L3 13z"/><path d="M7 13v5a2 2 0 0 0 4 0v-4"/>', "Sesión educativa: invitar en cadena", "Invitación con tema, fecha, hora y link a 40 familias o más")}
         ${item('data-act="sync-panel" id="mas-sync"', '<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>', "Sincronización con el servidor", "Compartir la agenda entre equipos (piloto)")}
         ${item('data-act="auto-panel" id="mas-auto"', '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/>', "Automatización (piloto simulado)", "Asistente de citas y telemonitoreo por WhatsApp, alertas")}
         ${item('data-act="pac-exp" id="mas-pac-exp"', '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 4v16"/>', "Pasar pacientes a otra app", "Archivo para agregarlos en otra app HB")}

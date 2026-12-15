@@ -898,7 +898,7 @@ table.mini th, table.mini td { padding: 4px 6px; border-bottom: 1px solid var(--
 <div class="lock" id="lock" hidden></div>
 <div class="modal" id="modal" hidden><div id="modal-body" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
-<input type="file" id="imp" accept=".json,application/json" hidden>
+<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden>
 <input type="file" id="imp-cuadro" hidden>
 <input type="file" id="imp-add" hidden>
 
@@ -5807,6 +5807,42 @@ const HBFua = (() => {
   // Respaldo completo: pacientes, notas, sesiones, configuración y TODAS las fotos de las listas de asistencia.
   // Exportación liviana (correo diario): lo mismo sin fotos, para que el adjunto no crezca sin límite (F-09).
   const sumOf = (txt) => HBRegXlsx.crc32hex(new TextEncoder().encode(txt));
+  /* ===== Respaldo en Google Drive: el respaldo completo se entrega al menú Compartir del teléfono
+     para guardarlo en Drive (un toque + elegir Drive). Recordatorio si pasan 7 días. ===== */
+  const DRIVE_DIAS = 7;
+  async function driveBackup() {
+    if (!Store.list().some((p) => !p.example)) { toast("No hay pacientes que respaldar."); return; }
+    toast("Preparando el respaldo…");
+    let exp;
+    try { exp = await backupData("completo"); } catch (e) { toast("No se pudo preparar el respaldo."); return; }
+    const t = C.today(), json = JSON.stringify(exp), bytes = new TextEncoder().encode(json);
+    const base = "Respaldo_" + String(C.prof().name || C.prof().id || "app").replace(/[^A-Za-z0-9]+/g, "_") + "_" + t;
+    const listo = (via) => { Store.setMeta("lastDrive", { date: t, via, n: exp.counts.patients }); Store.setMeta("lastBackup", t); render(false); };
+    const titulo = "Respaldo " + (C.prof().name || "") + " · " + fmtDate(t);
+    const nota = exp.counts.patients + " pacientes, " + exp.counts.events + " atenciones" + (exp.counts.fotos ? ", " + exp.counts.fotos + " fotos" : "") + ". Contiene datos de salud: guárdelo solo en su Drive y no lo comparta.";
+    const B = window.AndroidBridge;
+    if (B && B.shareFiles && !B.isWeb) { B.shareFiles(JSON.stringify([{ name: base + ".json", b64: HBRegXlsx.b64(bytes) }]), "", titulo, nota); listo("app"); driveAviso(true); return; }
+    // Chrome solo comparte ciertos tipos de archivo: el respaldo va como .txt (se restaura igual)
+    try {
+      const f = new File([bytes], base + ".txt", { type: "text/plain" });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: titulo }); listo("compartir"); driveAviso(true); return; }
+    } catch (e) { if (e && e.name === "AbortError") { toast("No se guardó: canceló el envío a Drive."); return; } }
+    download(base + ".json", json, "Respaldo completo (JSON)");
+    Store.setMeta("lastBackup", t);
+    $("modal-body").innerHTML = `<h2>Respaldo descargado</h2><p>Este navegador no permite enviar el archivo directo a Drive. Quedó en <b>Descargas</b> como «${esc(base)}.json».</p><p class="muted">Para guardarlo en Drive: abra la app Google Drive › <b>+</b> › <b>Subir</b> y elija ese archivo.</p><div class="actions"><button class="btn primary" id="m-no">Entendido</button></div>`;
+    $("modal").hidden = false; $("m-no").onclick = closeModal;
+  }
+  function driveAviso(hecho) {
+    if (hecho) { toast("Elija «Drive» y la carpeta de respaldos. Se guardaron " + Store.list().filter((p) => !p.example).length + " pacientes."); return; }
+    const d = (Store.meta().lastDrive || {}).date, t = C.today();
+    if (!Store.list().some((p) => !p.example)) return;
+    if (Store.meta().driveAvisoHoy === t) return;
+    if (!d || C.daysBetween(d, t) >= DRIVE_DIAS) {
+      Store.setMeta("driveAvisoHoy", t);
+      toast(d ? "Hace " + C.daysBetween(d, t) + " días que no guarda un respaldo en Drive: Más › Respaldo en Google Drive." : "Aún no tiene respaldo en Drive: Más › Respaldo en Google Drive.");
+    }
+  }
+  setTimeout(function esperaDrive() { if (Store.status().text === "Cargando…") return setTimeout(esperaDrive, 700); setTimeout(() => driveAviso(false), 4000); }, 1500);
   async function backupData(kind) {
     const exp = Store.exportAll(), fotos = {};
     exp.kind = kind === "liviano" ? "liviano" : "completo";
@@ -7694,6 +7730,7 @@ const HBFua = (() => {
     else if (a === "qf-clear") { qF = {}; render(false); }
     else if (a === "cuadro-cit") Cuadro.citador();
     else if (a === "cuadro-cal") Cuadro.citador("cal");
+    else if (a === "drive-backup") driveBackup();
     else if (a === "sync-panel") HSync.panel();
     else if (a === "edu-difusion") Cuadro.difusion();
     else if (a === "auto-panel") HSync.auto();
@@ -7768,6 +7805,7 @@ const HBFua = (() => {
         ${item('data-act="ses-new" id="mas-ses-new"', '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>', "Registrar sesión educativa", "")}
         ${item('data-act="backup" id="mas-backup"', '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>', "Respaldo completo", "Pacientes, configuración y fotos")}
         ${item('data-act="restore" id="mas-restore"', '<path d="M12 20V9M7.5 13.5 12 9l4.5 4.5"/><path d="M5 5h14"/>', "Restaurar respaldo", "Pide confirmación antes de elegir el archivo")}
+        ${item('data-act="drive-backup" id="mas-drive"', '<path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8a4 4 0 0 1 0 8"/><path d="M12 12v8M9 17l3 3 3-3"/>', "Respaldo en Google Drive", "Todo: pacientes, atenciones, citas, configuración y fotos")}
         ${item('data-act="edu-difusion" id="mas-edu"', '<path d="M3 11l18-7v16L3 13z"/><path d="M7 13v5a2 2 0 0 0 4 0v-4"/>', "Sesión educativa: invitar en cadena", "Invitación con tema, fecha, hora y link a 40 familias o más")}
         ${item('data-act="sync-panel" id="mas-sync"', '<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>', "Sincronización con el servidor", "Compartir la agenda entre equipos (piloto)")}
         ${item('data-act="auto-panel" id="mas-auto"', '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/>', "Automatización (piloto simulado)", "Asistente de citas y telemonitoreo por WhatsApp, alertas")}

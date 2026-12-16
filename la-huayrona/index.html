@@ -3816,10 +3816,11 @@ const HBFua = (() => {
         const r = p.citaProp; if (reservaViva(r) && !(c && c.date >= t)) ocupado.add(r.date + " " + r.hora);
       });
       if (typeof HSync !== "undefined") HSync.ocupados(exceptId).forEach((k) => ocupado.add(k));
-      const hs = horasDia(cfg);
-      for (let i = 1; i <= cfg.semanas * 7; i++) {
+      const hs = horasDia(cfg), n = new Date(), ya = n.getHours() * 60 + n.getMinutes() + 30;
+      // Desde hoy: los turnos de hoy que empiezan dentro de 30 minutos o más
+      for (let i = 0; i <= cfg.semanas * 7; i++) {
         const d = C.addDays(t, i); if (!atiende(d, cfg)) continue;
-        hs.forEach((h) => { if (!ocupado.has(d + " " + h)) out.push({ date: d, hora: h }); });
+        hs.forEach((h) => { if (i === 0 && toMin(h) < ya) return; if (!ocupado.has(d + " " + h)) out.push({ date: d, hora: h }); });
       }
       return out;
     }
@@ -3883,7 +3884,7 @@ const HBFua = (() => {
     // Mensaje de cita: se envía al programarla
     function mensaje(p, date, hora, motivo, cfg) {
       return "Buen día. Le saluda el " + cfg.medico + " del " + cfg.lugar + ". " +
-        "Su niño(a) " + nomDni(p) + " ha sido programado(a) para " + motivo + " el " + largo(date) + " a las " + horaTxt12(hora).replace(/\.$/, "") + ". " +
+        "Su niño(a) " + nomDni(p) + " ha sido programado(a) para " + motivo + (date === C.today() ? " hoy " : " el ") + largo(date) + " a las " + horaTxt12(hora).replace(/\.$/, "") + ". " +
         llegadaTxt(hora, cfg) + " No olvide llevar el DNI y el carné CRED del niño(a). Al ingresar al establecimiento, pase por triaje y luego acuda directo al " + cfg.consultorio + " y pregunte por el " + cfg.medico + ". " +
         "Responda SÍ para confirmar. Si no puede venir, díganos qué otro día le queda mejor: atendemos los " +
         cfg.dias.map((d) => DIAS_N[d]).join(", ").replace(/, ([^,]*)$/, " y $1") + ".";
@@ -4066,7 +4067,7 @@ const HBFua = (() => {
     function barraDias(libres, sel, attr, extra) {
       const dias = []; libres.forEach((l) => { const g = dias.find((x) => x.d === l.date); g ? g.n++ : dias.push({ d: l.date, n: 1 }); });
       return { dias, html: `<div class="hz-dias" role="tablist">${dias.map((g) => { const e = extra ? extra(g.d) : 0; const w = diaTxt(g.d).split(" ");
-        return `<button role="tab" class="hz-dia" ${attr}="${g.d}" aria-selected="${g.d === sel}"><b>${esc(w[0].replace(/^./, (c) => c.toUpperCase()) + " " + (+g.d.slice(8)))}</b><small>${g.n} libres</small>${e ? `<small class="hz-dia-e">${e} esperan</small>` : ""}</button>`; }).join("")}</div>` };
+        return `<button role="tab" class="hz-dia" ${attr}="${g.d}" aria-selected="${g.d === sel}"><b>${esc(g.d === C.today() ? "Hoy " + (+g.d.slice(8)) : w[0].replace(/^./, (c) => c.toUpperCase()) + " " + (+g.d.slice(8)))}</b><small>${g.n} libres</small>${e ? `<small class="hz-dia-e">${e} esperan</small>` : ""}</button>`; }).join("")}</div>` };
     }
     let agDia = {};
     function agendar(id, volver) {

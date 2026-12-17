@@ -739,6 +739,11 @@ nav.tabs.sub button { min-width: 44px; padding-left: 4px; padding-right: 4px; fo
 .his-res td:first-child { word-break: break-word; hyphens: auto; }
 /* v2.30: agregar pacientes de otra app */
 .merge-sum { margin: 8px 0; padding-left: 18px; display: grid; gap: 8px; }
+/* v2.35: informe del único producto */
+.os-foto img { max-width: 100%; max-height: 260px; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); cursor: zoom-in; display: block; }
+.io-check { margin-top: 12px; }
+.io-check summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.io-check ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
 
 .brand { display: flex; flex-direction: column; gap: 4px; }
 </style>
@@ -1350,7 +1355,7 @@ const Clin = (() => {
       target: ["rnbp", "lt6", "m6_11", "m12_23", "m24_35", "gest"], targetText: "niñas y niños menores de 3 años (atención general hasta los 5 años), gestantes, adolescentes mujeres de 12 a 17 años y madres de menores de 3 años", kidsShort: "< 36 meses",
       goalC: 200, goalS: 50, goalV: 20, goalE: 5, second: "Telemonitoreo", secondTypes: ["Telemonitoreo", "Teleconsulta", "Teleorientación"], secondKey: "tele",
       secondLabel: "Telemonitoreos, teleconsultas y teleorientaciones", secondOne: "telemonitoreo, teleconsulta o teleorientación", secondMany: "telemonitoreos y teleconsultas",
-      beneficiarios: true, otrosText: "adolescentes, madres u otros", otrosShort: "Otros",
+      informeUnico: true, beneficiarios: true, otrosText: "adolescentes, madres u otros", otrosShort: "Otros",
       buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["m3", "Niñas y niños de 3 a 4 años (atención general)"], ["gest", "Gestantes"], ["adol", "Adolescentes mujeres de 12 a 17 años"], ["madre", "Madres de niñas y niños menores de 3 años"], ["fuera", "Otros pacientes registrados (otro diagnóstico u otra edad)"]],
       bucketOf: (g) => (g === "gest" ? "gest" : g === "rnbp" || g === "lt6" || g === "m6_11" ? "m0" : g === "m12_23" || g === "m24_35" ? "m1" : "fuera") }
     ,nutricion: { id: "nutricion", name: "HB Nutrición", org: "DIRIS Lima Centro", appCode: "HBNU", fuaKind: "nutricion", nutricion: true,
@@ -2170,7 +2175,171 @@ const HBRegXlsx = (() => {
   }
   function b64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
   const crc32hex = (bytes) => ("00000000" + crc32(bytes).toString(16)).slice(-8);
-  return { build, b64, sheetXml, crc32hex };
+  return { build, b64, sheetXml, crc32hex, zip };
+})();
+
+/* HB · Acta de conformidad e Informe del ÚNICO PRODUCTO (modelo DIRIS Lima Centro).
+   Arma un archivo Word (.docx) con los datos del contratista y las cifras del periodo. Sin internet. */
+const HBInforme = (() => {
+  const x = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+  const FONT = "Arial";
+  // ---------- piezas de WordprocessingML ----------
+  function run(t, o) {
+    o = o || {};
+    const rp = `<w:rPr><w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:cs="${FONT}"/>${o.b ? "<w:b/>" : ""}${o.i ? "<w:i/>" : ""}${o.u ? '<w:u w:val="single"/>' : ""}${o.mark ? '<w:highlight w:val="yellow"/>' : ""}<w:sz w:val="${o.sz || 21}"/><w:szCs w:val="${o.sz || 21}"/></w:rPr>`;
+    return String(t).split("\n").map((ln, i) => (i ? `<w:r>${rp}<w:br/></w:r>` : "") + `<w:r>${rp}<w:t xml:space="preserve">${x(ln)}</w:t></w:r>`).join("");
+  }
+  // p([["texto", {b:true}], "texto"], {center, ind, bullet, after, keep})
+  function p(parts, o) {
+    o = o || {};
+    const runs = (Array.isArray(parts) ? parts : [parts]).map((r) => (Array.isArray(r) ? run(r[0], Object.assign({}, o.r, r[1])) : run(r, o.r))).join("");
+    const ind = o.bullet ? '<w:ind w:left="567" w:hanging="283"/>' : o.ind ? `<w:ind w:left="${o.ind}"/>` : "";
+    const ppr = `<w:pPr>${o.keep ? "<w:keepNext/>" : ""}${o.pbb ? "<w:pageBreakBefore/>" : ""}<w:spacing w:before="${o.before || 0}" w:after="${o.after == null ? 120 : o.after}" w:line="${o.line || 264}" w:lineRule="auto"/>${ind}<w:jc w:val="${o.center ? "center" : o.right ? "right" : o.left ? "left" : "both"}"/></w:pPr>`;
+    return `<w:p>${ppr}${o.bullet ? run("•\t", o.r) : ""}${runs}</w:p>`;
+  }
+  const cell = (content, w, o) => {
+    o = o || {};
+    const paras = (Array.isArray(content) ? content : [content]).map((c) => (typeof c === "string" && c.startsWith("<w:") ? c : p(c == null ? "" : String(c), { after: 0, center: o.center, r: { b: o.b, sz: o.sz || 20 } }))).join("");
+    return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.shade ? '<w:shd w:val="clear" w:color="auto" w:fill="D9E2F3"/>' : ""}<w:vAlign w:val="center"/></w:tcPr>${paras || "<w:p/>"}</w:tc>`;
+  };
+  function table(rows, widths, o) {
+    o = o || {};
+    const W = widths.reduce((a, b) => a + b, 0);
+    const bd = ["top", "left", "bottom", "right", "insideH", "insideV"].map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join("");
+    const body = rows.map((r, i) => `<w:tr><w:trPr><w:cantSplit/>${i === 0 && o.head !== false ? "<w:tblHeader/>" : ""}</w:trPr>${r.map((c, j) => cell(c, widths[j], { b: (i === 0 && o.head !== false) || (o.boldFirst && j === 0) || (o.boldLast && i === rows.length - 1), center: (j > 0 && !(o.leftCols || []).includes(j)) || (i === 0 && o.head !== false), shade: i === 0 && o.head !== false })).join("")}</w:tr>`).join("");
+    return `<w:tbl><w:tblPr><w:tblW w:w="${W}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${bd}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>${body}</w:tbl>` + p("", { after: 120 });
+  }
+  // recuadro de una sola celda (como en el acta del modelo)
+  function box(paras) {
+    const bd = ["top", "left", "bottom", "right"].map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join("");
+    return `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${bd}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9000" w:type="dxa"/></w:tcPr>${paras.join("")}</w:tc></w:tr></w:tbl>` + p("", { after: 120 });
+  }
+  // imagen en línea (rId ya registrado)
+  function img(rid, n, cx, cy) {
+    return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="120"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Foto ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="foto${n}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  }
+  const b64bytes = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+  const nn = (v) => (v == null || v === "" ? "XX" : String(v));
+  const up = (s) => String(s || "").toUpperCase();
+
+  /* D = { acta, os, anio, nombre, dni, ruc, domicilio, eess, informeN, iniciales, periodo,
+           cifras: { consultas, visitas, tele, sesiones }, t01, t02, t03, t04, t07, t08: [[fila, n]], t05: [[fila, visitas, tele]],
+           sesiones: [{ fecha, tema, fotos: [{ b64, w, h }] }], listas: { t02, t03, t04, t07, t08: [{ name, dni }] } } */
+  function build(D) {
+    const media = []; let pic = 0;
+    const addImg = (f) => { const rid = "rIdImg" + (media.length + 1); media.push(["word/media/foto" + (media.length + 1) + ".jpeg", b64bytes(f.b64)]);
+      const maxW = 3.0 * 914400, maxH = 3.6 * 914400 / 1.2;   // 7.6 cm de ancho, hasta 2 por hoja
+      let cx = maxW, cy = Math.round(maxW * (f.h || 3) / (f.w || 4)); if (cy > maxH * 1.25) { cy = Math.round(maxH * 1.25); cx = Math.round(cy * (f.w || 4) / (f.h || 3)); }
+      return img(rid, ++pic, cx, cy); };
+    const nombre = up(D.nombre) || "NOMBRES Y APELLIDOS COMPLETOS", os = D.os || "N° ORDEN DE SERVICIO", anio = D.anio || "", C = D.cifras || {};
+    const o = [];
+    // ===== ACTA =====
+    o.push(p([["ACTA DE CONFORMIDAD DE SERVICIOS (LOCACION DE SERVICIOS)", { b: true }]], { center: true, after: 60 }));
+    o.push(p([["(DIRIS-LC-DA-OA-F-010)", { b: true }], ["¹", { b: true, sz: 14 }], [" - N° " + (D.acta || "____"), { b: true }]], { center: true, after: 240 }));
+    o.push(p(["La responsable de la Estrategia Sanitaria de Alimentación y Nutrición Saludable de la Oficina de Intervenciones Sanitarias – DMGS de la Dirección de Redes Integradas de Salud Lima Centro ", ["Lic. YELMI ROSALYN CASO PINEDO (e)", { b: true }], " con DNI N° 40003807, con Domicilio legal en ", ["Av. Nicolás de Piérola N° 589 – Cercado de Lima.", { b: true }]]));
+    o.push(p("POR MEDIO DEL PRESENTE DOCUMENTO FIRMO DANDO CONFORMIDAD AL SERVICIO REALIZADO POR:"));
+    o.push(p("Razón Social: " + nombre, { after: 20 }));
+    o.push(p("RUC: " + (D.ruc || "XXXXXXXXXXX"), { after: 20 }));
+    o.push(p("DOMICILIO: " + (up(D.domicilio) || "XXXXXXXXXX")));
+    o.push(p([["UNICO PRODUCTO", { b: true }], " QUE CORRESPONDE A LA ORDEN DE SERVICIO N° " + os + (anio ? "-" + anio : "")]));
+    o.push(p("DESCRIPCIÓN DEL OBJETO: SERVICIO DE ATENCION, EVALUACION Y SEGUIMIENTO MEDICO para Estrategia Sanitaria de Alimentación y Nutrición Saludable - Unidad Funcional Niño – Oficina de Intervenciones Sanitarias – Dirección de Monitoreo y Gestión Sanitaria de la DIRIS Lima Centro."));
+    o.push(p("A continuación, se detalla las actividades y/o acciones realizadas"));
+    const act = (v) => [
+      v("Realizó", "Realicé") + " " + nn(C.consultas) + " consultas médicas intramural y extramural priorizando a la población infantil menores de 36 meses y gestantes.",
+      v("Elaboró", "Elaboré") + " un reporte del número de niños y gestantes con orden de laboratorio para los exámenes de apoyo al diagnóstico de anemia por deficiencia de hierro (hemograma, Ferritina y PCR) y exámenes parasitológicos, de corresponder.",
+      v("Elaboró", "Elaboré") + " un reporte de número de niños y gestantes con resultados de los exámenes de apoyo al diagnóstico de anemia, que hayan sido evaluados y registrados en la historia clínica y/o resultado de dosaje de hemoglobina con equipo hemoglobinómetro.",
+      v("Elaboró", "Elaboré") + " un reporte de número de niños y gestantes con diagnóstico de anemia por deficiencia de hierro y anemia de tipo no especificado.",
+      v("Realizó", "Realicé") + " " + nn(C.visitas) + " visitas domiciliarias entre los 7 a 15 días que iniciaron el tratamiento de anemia y suplementación preventiva según normativa vigente, o cuando no asisten al control los niños y gestantes.",
+      v("Realizó", "Realicé") + " " + nn(C.tele) + " telemonitoreos y/o teleorientaciones para el seguimiento continuo de niños y gestantes que iniciaron tratamiento de anemia y/o suplementación preventiva, o cuando no asisten al control los niños y gestantes.",
+      v("Realizó", "Realicé") + " " + nn(C.sesiones) + " sesiones educativas como mínimo relacionados a tema de prevención y tratamiento de anemia y/o Fenómeno El Niño, dirigido a la población de niños menores de 36 meses y gestantes.",
+      v("Elaboró", "Elaboré") + " un reporte de los casos de niños y gestantes que requirieron referencia o contrarreferencia a establecimientos de salud de mayor complejidad, de corresponder.",
+      v("Elaboró", "Elaboré") + " un reporte de la notificación de sospechas de reacciones adversas a medicamentos en el formato correspondiente, de corresponder."
+    ].concat(D.eess ? [v("Por necesidad de servicio: el personal realizó sus actividades en C.S./P.S. ", "Por necesidad de servicio: realicé mis actividades en C.S./P.S. ") + up(D.eess) + " por necesidad de servicio."] : []);
+    o.push(box(act((a) => a).map((t) => p(t, { bullet: true, after: 30, line: 240, r: { sz: 19 } }))));
+    o.push(p([["UNICO PRODUCTO", { b: true }]], { after: 40 }));
+    o.push(p("FECHA:", { after: 120 }));
+    o.push(p("DOY FE DE QUE ESTAS ACTIVIDADES REALIZADAS SON ESTRICTAMENTE DE ACUERDO A LO SEÑALADO EN LOS TERMINOS DE REFERENCIA Y QUE EL DETALLE DEL PRODUCTO OBRA EN MI ARCHIVO.", { after: 700 }));
+    o.push(p([["FIRMA Y SELLO", { b: true }]], { center: true, after: 300 }));
+    o.push(p([["¹ Resolución Directoral N° 126-2021-DG-DIRIS-LC. Directiva Administrativa N° 002-2021-DEA-OA-DIRIS-LC – Lineamientos para la Contratación de Bienes y Servicios cuyos montos sean iguales o inferiores a Ocho (8) Unidades Impositivas Tributarias (UIT).", { sz: 16 }]], { after: 0 }));
+    // ===== INFORME =====
+    o.push(p([["INFORME N°" + (D.informeN || "001") + "-" + (anio || "____") + "-" + (up(D.iniciales) || "INICIALES"), { b: true, u: true }]], { center: true, after: 240, pbb: true }));
+    const hdr = (k, v, extra) => p([[k, { b: true }], "\t: ", v].concat(extra || []), { after: 60, ind: 0 });
+    o.push(hdr("A", ["Lic. YELMI ROSALYN CASO PINEDO (e)", { b: true }]));
+    o.push(p("Responsable de la Estrategia Sanitaria de Alimentación y Nutrición Saludable\nOficina de Intervenciones Sanitarias\nDirección de Monitoreo y Gestión Sanitaria", { ind: 1700, after: 60, left: true }));
+    o.push(hdr("DE", nombre));
+    o.push(hdr("ASUNTO", "INFORME DEL ÚNICO PRODUCTO"));
+    o.push(hdr("REFERENCIA", "ORDEN DE SERVICIO N° " + os + (anio ? "-" + anio : "")));
+    o.push(hdr("Fecha", "Lima,"));
+    o.push(p("______________________________________________________________________________", { after: 160 }));
+    o.push(p("Por medio del presente me dirijo al despacho de su digno cargo para saludarle muy cordialmente, y a la vez informarle de las actividades realizadas según ORDEN DE SERVICIO N° " + os + (anio ? "-" + anio : "") + " correspondiente al UNICO PRODUCTO, el cual detallo a continuación:"));
+    act((a, b) => b).forEach((t) => o.push(p(t, { bullet: true, after: 80 })));
+    const W2 = [5400, 3600];
+    const t2 = (titulo, head, rows) => { o.push(p([[titulo, { b: true }]], { bullet: true, keep: true, before: 160 })); o.push(table([["ACTIVIDAD", head]].concat(rows.map((r) => [r[0], String(r[1])])), W2, { boldFirst: true, boldLast: true })); };
+    t2("Tabla 01. Atenciones médicas", "N.º DE ATENCIONES MÉDICAS", D.t01);
+    t2("Tabla 02. Reporte del número de niños y gestantes con orden de laboratorio para los exámenes de apoyo al diagnóstico de anemia por deficiencia de hierro (hemograma, Ferritina y PCR) y exámenes parasitológicos", "N° DE ORDEN DE LABORATORIO PARA EXÁMENES DE APOYO AL DIAGNOSTICO DE ANEMIA", D.t02);
+    t2("Tabla 03. Reporte de número de niños y gestantes con resultados de los exámenes de apoyo al diagnóstico de anemia, que hayan sido evaluados y registrados en la historia clínica y/o resultado de dosaje de hemoglobina con equipo hemoglobinómetro.", "N° DE RESULTADOS DE LOS EXÁMENES DE APOYO AL DIAGNOSTICO DE ANEMIA", D.t03);
+    t2("Tabla 04. Reporte de número de niños y gestantes con diagnóstico de anemia por deficiencia de hierro y anemia de tipo no especificado.", "N° DE DIAGNÓSTICO DE ANEMIA POR DEFICIENCIA DE HIERRO Y ANEMIA DE TIPO NO ESPECIFICADO", D.t04);
+    o.push(p([["Tabla 05. Visitas domiciliarias y telemonitoreo y/o teleorientación", { b: true }]], { bullet: true, keep: true, before: 160 }));
+    o.push(table([["ACTIVIDAD", "N° DE VISITAS DOMICILIARIAS", "N° TELEMONITOREO Y/O TELEORIENTACIÓN"]].concat(D.t05.map((r) => [r[0], String(r[1]), String(r[2])])), [3400, 2800, 2800], { boldFirst: true, boldLast: true }));
+    o.push(p([["Tabla 06. Sesiones Educativas.", { b: true }]], { bullet: true, keep: true, before: 160 }));
+    o.push(table([["SESIONES EDUCATIVAS", ""], ["# de sesiones educativas", String(D.t06 || 0)]], W2, { boldFirst: true }));
+    t2("Tabla 07. Reporte de los casos de niños y gestantes que requirieron referencia o contrarreferencia a establecimientos de salud de mayor complejidad, de corresponder.", "N° DE REFERENCIA O CONTRARREFERENCIA", D.t07);
+    t2("Tabla 08. Reporte de la notificación de sospechas de reacciones adversas a medicamentos en el formato correspondiente, de corresponder.", "N.º DE NOTIFICACION DE SOSPECHAS DE REACCIONES ADVERSAS A MEDICAMENTOS", D.t08);
+    // Fotos
+    const ph = (t) => { o.push(p([[t, { b: true }]], { before: 200, keep: true })); o.push(p([["(Pegue aquí 4 fotos, 2 por hoja.)", { i: true, sz: 18 }]], { center: true, after: 240 })); };
+    ph("Foto 1: Atenciones médicas (4 fotos, 2 por hoja)");
+    ph("Foto 2: Visitas domiciliarias (4 fotos, 2 por hoja)");
+    ph("Foto 3: Telemonitoreos y/o teleorientaciones (4 fotos, 2 por hoja)");
+    o.push(p([["Foto 4: Sesiones educativas (de cada sesión educativa y el tema que se abordó)", { b: true }]], { before: 200, keep: true }));
+    if (!(D.sesiones || []).length) o.push(p([["(Pegue aquí las fotos de cada sesión y describa el tema.)", { i: true, sz: 18 }]], { center: true }));
+    (D.sesiones || []).forEach((s, i) => {
+      o.push(p([["Sesión " + (i + 1) + " · " + s.fecha + ": ", { b: true }], s.tema + (s.lugar ? " (" + s.lugar + ")" : "")], { keep: !!(s.fotos || []).length }));
+      (s.fotos || []).forEach((f) => o.push(addImg(f)));
+      if (!(s.fotos || []).length) o.push(p([["(Pegue aquí la foto de esta sesión.)", { i: true, sz: 18 }]], { center: true }));
+    });
+    o.push(p("Presenté un informe de las actividades realizadas, enmarcadas en el producto solicitado.", { before: 200 }));
+    o.push(p("Sin otro particular, es todo cuanto informo a usted, para los fines pertinentes."));
+    o.push(p("Atentamente,", { after: 900 }));
+    o.push(p(".......................................................", { center: true, after: 0 }));
+    o.push(p([[nombre, { b: true }]], { center: true, after: 0 }));
+    o.push(p("DNI N°: " + (D.dni || "XXXXXXXX"), { center: true }));
+    // ===== FORMATOS (relación nominal) =====
+    const L = D.listas || {};
+    const rel = (titulo, arr) => {
+      o.push(p([[titulo, { b: true }]], { keep: true, before: 200 }));
+      const rows = (arr || []).map((r, i) => [String(i + 1), up(r.name), r.dni || ""]);
+      while (rows.length < 5) rows.push([String(rows.length + 1), "", ""]);
+      o.push(table([["N°", "NOMBRES Y APELLIDOS COMPLETOS DEL PACIENTE", "DNI"]].concat(rows), [800, 6000, 2200], { leftCols: [1] }));
+    };
+    o.push(p([["MODELO DE FORMATO", { b: true }]], { center: true, pbb: true }));
+    rel("Formato de relación de niños y gestantes con orden de laboratorio para los exámenes de apoyo al diagnóstico de anemia por deficiencia de hierro (hemograma, Ferritina y PCR) y exámenes parasitológicos.", L.t02);
+    rel("Formato de relación de niños y gestantes con resultados de los exámenes de apoyo al diagnóstico de anemia, que hayan sido evaluados y registrados en la historia clínica y/o resultado de dosaje de hemoglobina con equipo hemoglobinómetro.", L.t03);
+    rel("Formato de relación de niños y gestantes con diagnóstico de anemia por deficiencia de hierro y anemia de tipo no especificado.", L.t04);
+    rel("Formato de relación de los casos de niños y gestantes que requirieron referencia o contrarreferencia a establecimientos de salud de mayor complejidad.", L.t07);
+    rel("Formato de relación de pacientes que se realizó el reporte de la notificación de sospechas de reacciones adversas a medicamentos en el formato correspondiente.", L.t08);
+
+    const sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1418" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>';
+    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${o.join("")}${sect}</w:body></w:document>`;
+    const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${media.map((m, i) => `<Relationship Id="rIdImg${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/foto${i + 1}.jpeg"/>`).join("")}</Relationships>`;
+    const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:cs="${FONT}" w:eastAsia="${FONT}"/><w:sz w:val="21"/><w:szCs w:val="21"/><w:lang w:val="es-PE"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="left" w:pos="1700"/></w:tabs></w:pPr></w:style></w:styles>`;
+    const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`;
+    const root = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
+    return HBRegXlsx.zip([["[Content_Types].xml", ct], ["_rels/.rels", root], ["word/document.xml", doc], ["word/_rels/document.xml.rels", rels], ["word/styles.xml", styles]].concat(media));
+  }
+
+  /* ---------- Lectura de la orden de servicio (texto del reconocimiento del teléfono) ---------- */
+  function parseOS(text) {
+    const T = String(text || "").replace(/\r/g, ""), U = T.toUpperCase(), r = {};
+    const m1 = /ORDEN\s+DE\s+SERVICIO[^\n\d]{0,25}?(\d{3,7})(?:\s*[-–]\s*(20\d\d))?/.exec(U) || /\bO\.?\s?S\.?\s*N[°ºO.]*\s*[:\-]?\s*(\d{3,7})(?:\s*[-–]\s*(20\d\d))?/.exec(U) || /N[°º]\s*(?:DE\s+)?ORDEN[^\n\d]{0,10}(\d{3,7})/.exec(U);
+    if (m1) { r.os = m1[1]; if (m1[2]) r.anio = m1[2]; }
+    const ruc = /\b(1[05]\d{9}|20\d{9})\b/.exec(U.replace(/(\d)\s+(?=\d)/g, "$1")); if (ruc) { r.ruc = ruc[1]; if (/^10/.test(r.ruc)) r.dni = r.ruc.slice(2, 10); }
+    const nm = /(?:SE[ÑN]OR(?:\(ES\)|ES)?|PROVEEDOR|RAZ[OÓ]N\s+SOCIAL|NOMBRE(?:\s+O\s+RAZ[OÓ]N\s+SOCIAL)?)\s*[:\-]?\s*([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ .,'-]{6,80})/.exec(U);
+    if (nm) r.nombre = nm[1].replace(/\s+(RUC|R\.U\.C|DIRECCI[OÓ]N|DOMICILIO)\b.*$/, "").replace(/[ .,-]+$/, "").trim();
+    const dm = /(?:DIRECCI[OÓ]N|DOMICILIO(?:\s+FISCAL)?)\s*[:\-]?\s*([^\n]{6,120})/.exec(U); if (dm) r.domicilio = dm[1].replace(/\s+(RUC|TEL[EÉ]FONO|TELF?)\b.*$/, "").trim();
+    if (!r.anio) { const y = /\b(20\d\d)\b/.exec(U); if (y) r.anio = y[1]; }
+    return r;
+  }
+  return { build, parseOS };
 })();
 </script>
 
@@ -4546,6 +4715,7 @@ const HBFua = (() => {
         <tbody>${R.nominal.map((x) => `<tr><td class="num">${fmtDate(x.date)}</td><td>${esc(x.type)}</td><td>${x.id && Store.get(x.id) ? openBtn(Store.get(x.id)) : esc(x.name)}${x.dni ? "<br><small>DNI " + esc(x.dni) + "</small>" : ""}</td><td>${esc(C.GROUPS[x.g] || "—")}${x.otros ? '<br><small class="muted">otros pacientes registrados</small>' : ""}</td><td>${esc(x.dx || x.cls || "—")}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">Sin registros en el periodo.</td></tr>'}</tbody></table></div></details>
     </section>
     ${consumoCard(pp)}
+    ${P.informeUnico ? osCard(pp) : ""}
     <div class="actions">
       <button class="btn primary" data-act="copy-report">Copiar informe</button>
       <button class="btn" data-act="dl-report">Descargar informe (.txt)</button>
@@ -4565,6 +4735,113 @@ const HBFua = (() => {
   function consumoTxt(pp) {
     const R = consumoOf(pp);
     return "Consumo de hierro · " + perLabel(pp) + "\n" + (R.length ? R.map((r) => (r.code || "sin código") + "\t" + r.name + "\t" + r.qty + " " + (r.qty === 1 ? r.unit.replace(/s$/, "") : r.unit) + "\t" + r.pts.size + " pacientes").join("\n") : "Sin entregas registradas en el periodo.");
+  }
+  /* ================= Acta de conformidad e Informe del ÚNICO PRODUCTO (modelo DIRIS Lima Centro) ================= */
+  let osFoto = undefined;   // foto de la orden de servicio (se carga una vez)
+  const IO_CAMPOS = [["acta", "N° de acta", 'inputmode="numeric" placeholder="Ej.: 045"'], ["os", "N° de orden de servicio", 'inputmode="numeric" placeholder="Ej.: 0012345"'], ["anio", "Año de la orden", 'inputmode="numeric" maxlength="4"'],
+    ["nombre", "Nombres y apellidos completos", 'autocomplete="name"'], ["dni", "DNI", 'inputmode="numeric" maxlength="8"'], ["ruc", "RUC", 'inputmode="numeric" maxlength="11"'],
+    ["domicilio", "Domicilio", ""], ["informeN", "N° de informe", 'inputmode="numeric" placeholder="001"'], ["iniciales", "Iniciales (para el N° de informe)", 'autocapitalize="characters"'],
+    ["eess", "C.S./P.S. por necesidad de servicio (si corresponde)", 'placeholder="Déjelo vacío si no aplica"']];
+  const ioCfg = () => Object.assign({ anio: C.today().slice(0, 4), informeN: "001" }, Store.meta().informeOS || {});
+  const iniciales = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().split(/\s+/).filter((w) => w && !/^(DE|DEL|LA|LAS|LOS|Y)$/.test(w)).map((w) => w[0]).join("");
+  function osCard(pp) {
+    if (osFoto === undefined) { osFoto = null; Store.photoGet("os", "foto").then((d) => { if (d) { osFoto = d; if (route === "reporte") render(true); } }); }
+    const c = ioCfg(), falta = ["acta", "os", "nombre", "dni", "ruc"].filter((k) => !String(c[k] || "").trim());
+    return `<section class="card" id="io-card"><h2>Informe del único producto (DIRIS Lima Centro)</h2>
+      <p class="muted">Acta de conformidad e informe médico según el modelo de la DIRIS, con las cifras del periodo ${esc(perLabel(pp))}: tablas 01 a 08, fotos de las sesiones y las relaciones de pacientes con nombre y DNI. Se descarga en Word para revisarlo e imprimirlo.</p>
+      <h3>Orden de servicio</h3>
+      <div class="os-foto">${osFoto ? `<img src="${osFoto}" alt="Foto de la orden de servicio" data-act="io-ver">` : `<p class="muted">Aún no hay foto de la orden de servicio.</p>`}</div>
+      <div class="actions"><label class="btn${osFoto ? "" : " primary"}" for="io-foto">${osFoto ? "Cambiar foto" : "Subir foto de la orden de servicio"}</label><input type="file" id="io-foto" accept="image/*" data-osfoto="1" class="vh">
+        ${osFoto && ocrOk() ? `<button class="btn" data-act="io-leer">Leer datos de la foto</button>` : ""}${osFoto ? `<button class="btn" data-act="io-ver">Ver foto</button>` : ""}</div>
+      ${ocrOk() ? "" : `<p class="muted">En la app del teléfono, la foto se lee sola para llenar los datos. Aquí, escríbalos mirando la foto.</p>`}
+      <div class="grid">${IO_CAMPOS.map(([k, t, at]) => `<label class="field" for="io-${k}"><span>${t}</span><input id="io-${k}" data-io="${k}" value="${esc(c[k] || (k === "iniciales" ? iniciales(c.nombre) : ""))}" ${at}></label>`).join("")}</div>
+      ${falta.length ? `<p class="note warn">Faltan: ${falta.map((k) => esc(IO_CAMPOS.find((x) => x[0] === k)[1])).join(", ")}. Puede descargar igual y completarlo en Word.</p>` : ""}
+      <div class="actions"><button class="btn primary" data-act="io-docx">Descargar acta e informe (Word)</button></div>
+      <details class="io-check"><summary>Lo que debe presentar (según el modelo)</summary>
+        <ul><li>En físico, 2 juegos: acta de conformidad e informe de actividades (todo sin fecha).</li>
+        <li>Adjuntar: listas de participantes de las sesiones (con las fotos de todas), registro diario de actividades del Excel del mes y las relaciones de pacientes (con nombre y DNI) que trae el archivo.</li>
+        <li>Suspensión de 4ta, ficha RUC y constancia RNP del mes, recibo por honorarios y su validación, habilidad profesional y constancia de seguro.</li>
+        <li>Subir al Drive antes de presentar: el informe y los formatos Excel con fechas que coincidan con las tablas.</li>
+        <li>Fotos: mínimo 2 por hoja y que coincidan con la actividad.</li></ul></details>
+    </section>`;
+  }
+  // Cifras del modelo, por grupo de edad (edad a la fecha de cada atención)
+  function informeData(pp) {
+    const P = C.prof(), inP = (d) => d && d >= pp.from && d <= pp.to, list = Store.list().filter((p) => !p.example);
+    const yrs = (p, d) => { const a = p.dob && C.ageAt(p.dob, d); return a ? a : null; };
+    const band = (p, e) => { if (e.g === "gest") return "gest"; const a = yrs(p, e.date); if (!a) return "sin"; const y = a.years;
+      return a.months < 36 ? "m3" : y < 5 ? "m5" : y < 12 ? "a11" : y < 18 ? "ado" : y < 30 ? "jov" : y < 60 ? "adu" : "may"; };
+    const BANDS = [["m3", "Menores de 3 años"], ["m5", "Niños(as) de 3 años a menores de 5 años"], ["a11", "Niños(as) de 5 a 11 años"], ["ado", "Adolescente 12 a 17 años"], ["jov", "Joven 18 a 29 años"], ["adu", "Adulto 30 a 59 años"], ["may", "Adulto mayor 60 años a más"], ["sin", "Sin fecha de nacimiento"], ["gest", "Gestantes"]];
+    const NG = ["m3", "m5", "a11", "gest"];   // tablas de «niños y gestantes»
+    const rowsOf = (cnt, keys, always) => { const r = keys.filter((k) => always.includes(k) || cnt[k]).map((k) => [BANDS.find((b) => b[0] === k)[1], cnt[k] || 0]); r.push(["TOTAL", keys.reduce((t, k) => t + (cnt[k] || 0), 0)]); return r; };
+    const ALL = BANDS.map((b) => b[0]), FIX = ["m3", "m5", "a11", "ado", "jov", "adu", "gest"];
+    const t01 = {}, sets = { t02: {}, t03: {}, t04: {}, t07: {}, t08: {} }, lists = { t02: [], t03: [], t04: [], t07: [], t08: [] };
+    const V5 = [["d30", "0-30 días"], ["m1_3", "1 mes-3 meses"], ["m4_5", "4 meses-5 meses"], ["m6", "6 meses"], ["m7_8", "7 – 8 meses"], ["m9_11", "9 - 11 meses"], ["m12_23", "12-23 meses"], ["m24_35", "24-35 meses"], ["otro", "Otro grupo etario"]];
+    const t05 = {}; V5.forEach(([k]) => { t05[k] = [0, 0]; });
+    const vband = (p, e) => { if (e.g === "gest") return "otro"; const a = yrs(p, e.date); if (!a) return "otro"; const m = a.months;
+      return a.days <= 30 ? "d30" : m <= 3 ? "m1_3" : m <= 5 ? "m4_5" : m === 6 ? "m6" : m <= 8 ? "m7_8" : m <= 11 ? "m9_11" : m <= 23 ? "m12_23" : m <= 35 ? "m24_35" : "otro"; };
+    const mark = (t, p, b) => { if (!NG.includes(b) && t !== "t08") return; const S = sets[t]; if (S[p.id]) return; S[p.id] = b; lists[t].push({ name: p.name || "Sin nombre", dni: p.dni || "" }); };
+    let visitas = 0, tele = 0; const teleT = C.teleTypes();
+    list.forEach((p) => {
+      let lastDx = null;
+      C.onePerDay(p.events || []).forEach((e) => {
+        if (!inP(e.date)) return;
+        const b = band(p, e);
+        if (e.type === C.mainType()) t01[b] = (t01[b] || 0) + 1;
+        if (e.type === "Visita domiciliaria") { t05[vband(p, e)][0]++; visitas++; }
+        if (teleT.includes(e.type)) { t05[vband(p, e)][1]++; tele++; }
+        if ((e.orders || []).some((x) => ["hemograma", "ferritina", "pcr", "parasito"].includes(x))) mark("t02", p, b);
+        if (e.resEval || (e.hb != null && !e.hbCopia)) mark("t03", p, b);
+        if (e.dx && /^(D50|D649|O990)/.test(e.dx)) lastDx = b;
+        if (e.ref) mark("t07", p, b);
+        if (e.ram) mark("t08", p, b);
+      });
+      if (lastDx) mark("t04", p, lastDx);
+    });
+    const cnt = (t) => { const o = {}; Object.values(sets[t]).forEach((b) => { o[b] = (o[b] || 0) + 1; }); return o; };
+    const ses = (Store.meta().sesiones || []).filter((x) => inP(x.date)).sort(C.byDate);
+    const consultas = Object.values(t01).reduce((a, b) => a + b, 0);
+    return { ses, consultas, visitas, tele,
+      t01: rowsOf(t01, ALL, FIX), t02: rowsOf(cnt("t02"), NG, NG), t03: rowsOf(cnt("t03"), NG, NG), t04: rowsOf(cnt("t04"), NG, NG), t07: rowsOf(cnt("t07"), NG, NG), t08: rowsOf(cnt("t08"), ALL, FIX),
+      t05: V5.map(([k, l]) => [l, t05[k][0], t05[k][1]]).concat([["TOTAL", visitas, tele]]), listas: lists };
+  }
+  const imgSize = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => res({ w: 4, h: 3 }); im.src = src; });
+  async function informeDocx() {
+    const pp = reportPeriod(), c = ioCfg(), d = informeData(pp);
+    toast("Armando el acta y el informe…");
+    const sesiones = [];
+    for (const x of d.ses) {
+      const fotos = [];
+      for (const k of x.fotos || []) { const data = await Store.photoGet(sesPid(x.id), k); if (data && /^data:image\/jpeg;base64,/.test(data)) { const sz = await imgSize(data); fotos.push({ b64: data.split(",")[1], w: sz.w, h: sz.h }); } }
+      sesiones.push({ fecha: fmtDate(x.date), tema: x.tema || "", lugar: x.lugar || "", fotos });
+    }
+    const bytes = HBInforme.build(Object.assign({}, c, { iniciales: c.iniciales || iniciales(c.nombre), cifras: { consultas: d.consultas, visitas: d.visitas, tele: d.tele, sesiones: d.ses.length },
+      t01: d.t01, t02: d.t02, t03: d.t03, t04: d.t04, t05: d.t05, t06: d.ses.length, t07: d.t07, t08: d.t08, sesiones, listas: d.listas }));
+    const name = "Informe_unico_producto_" + (c.os ? "OS" + c.os + "_" : "") + pp.from + ".docx", B = window.AndroidBridge;
+    if (B && B.saveFileB64 && !B.isWeb) { B.saveFileB64(name, HBRegXlsx.b64(bytes)); return; }
+    try {
+      const a = document.createElement("a"), url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); toast("Descarga iniciada: " + name);
+    } catch (e) { toast("No se pudo descargar el archivo en este equipo."); }
+  }
+  async function osFotoSet(file) {
+    try { const data = await shrink(file, 1800, 0.85); await Store.photoPut("os", "foto", data); osFoto = data; render(true); toast("Foto de la orden de servicio guardada."); if (ocrOk()) osLeer(); }
+    catch (e) { toast("No se pudo guardar la foto. Intente de nuevo."); }
+  }
+  async function osLeer() {
+    if (!osFoto || !ocrOk()) return;
+    toast("Leyendo la orden de servicio…");
+    const id = "os" + Date.now();
+    const text = await new Promise((res) => { ocrWait[id] = res; try { window.AndroidBridge.ocrImage(id, osFoto.split(",")[1]); } catch (e) { delete ocrWait[id]; res(""); } setTimeout(() => { if (ocrWait[id]) { delete ocrWait[id]; res(""); } }, 20000); });
+    const r = HBInforme.parseOS(text), c = ioCfg(), keys = ["os", "anio", "nombre", "dni", "ruc", "domicilio"].filter((k) => r[k]);
+    if (!keys.length) { toast("No se pudieron leer los datos. Tome otra foto, de cerca y con buena luz, o escríbalos."); return; }
+    const lab = (k) => IO_CAMPOS.find((x) => x[0] === k)[1];
+    $("modal-body").innerHTML = `<h2 id="m-title">Datos leídos de la orden de servicio</h2>
+      <p class="muted">Revise que coincidan con la orden antes de usarlos.</p>
+      <div class="tablewrap"><table><thead><tr><th></th><th>Ahora</th><th>Leído</th></tr></thead><tbody>${keys.map((k) => `<tr><td>${lab(k)}</td><td>${esc(c[k] || "—")}</td><td><b>${esc(r[k])}</b></td></tr>`).join("")}</tbody></table></div>
+      <div class="actions"><button class="btn primary" id="m-yes">Usar datos leídos</button><button class="btn" id="m-no">Cancelar</button></div>`;
+    $("modal").hidden = false; $("m-no").onclick = closeModal;
+    $("m-yes").onclick = () => { const n = Object.assign({}, Store.meta().informeOS || {}); keys.forEach((k) => { n[k] = r[k]; }); if (r.nombre && !n.iniciales) n.iniciales = iniciales(r.nombre); Store.setMeta("informeOS", n); closeModal(); render(true); toast("Datos de la orden de servicio llenados. Indique su N° de acta."); const a = $("io-acta"); if (a && !a.value) a.focus(); };
   }
   function consumoCard(pp) {
     const R = consumoOf(pp);
@@ -5238,6 +5515,8 @@ const HBFua = (() => {
     if (ds.sesfoto && el.files && el.files.length) { sesAddFiles(el.files); el.value = ""; return; }
     if (ds.sd) { if (!sesD) sesD = sesBlank(); sesD[ds.sd] = el.value; return; }
     if (ds.scan && el.files && el.files[0]) { scanDni(ds.scan, el.files[0]); el.value = ""; return; }
+    if (ds.osfoto && el.files && el.files[0]) { osFotoSet(el.files[0]); el.value = ""; return; }
+    if (ds.io) { const n = Object.assign({}, Store.meta().informeOS || {}); n[ds.io] = el.value.trim(); if (ds.io === "nombre" && !(Store.meta().informeOS || {}).iniciales) n.iniciales = iniciales(n.nombre); Store.setMeta("informeOS", n); render(true); return; }
     if (ds.fuMed != null && fuaD) { const M = HBFua.MEDS.find((x) => x.code === el.value), m = fuaD.meds[+ds.fuMed]; if (M) { m.code = M.code; m.name = M.name; } else { m.code = ""; m.name = ""; } render(true); return; }
     if (ds.fu && fuaD && choice) { fuaSet(ds.fu, el.type === "checkbox" ? el.checked : el.value); if (ds.fu === "destino" || ds.fu === "prest") render(true); else updateFuaCheck(); return; }
     if (ds.ab) { const a = Object.assign({}, Store.meta().autoBak || {}); a.off = !el.checked; Store.setMeta("autoBak", a); toast(el.checked ? "Respaldo automático semanal activado." : "Respaldo automático semanal desactivado."); return; }
@@ -5344,6 +5623,9 @@ const HBFua = (() => {
     else if (a === "dl-csv") download(repFile("csv"), C.csvMonth(Store.list(), reportPeriod()), "Atenciones del periodo (CSV)");
     else if (a === "backup") { backupData("completo").then((exp) => { Store.setMeta("lastBackup", C.today()); download("respaldo_" + C.prof().id + "_" + C.today() + ".json", JSON.stringify(exp, null, 1), "Respaldo de todos los pacientes (JSON)"); render(false); }); }
     else if (a === "merge") { closeModal(); $("imp2").click(); }
+    else if (a === "io-docx") informeDocx();
+    else if (a === "io-leer") osLeer();
+    else if (a === "io-ver" && osFoto) { $("modal-body").innerHTML = `<h2 id="m-title">Orden de servicio</h2><img src="${osFoto}" alt="Foto de la orden de servicio" style="width:100%;height:auto;border-radius:8px"><div class="actions"><button class="btn" id="m-no">Cerrar</button></div>`; $("modal").hidden = false; $("m-no").onclick = closeModal; }
     else if (a === "restore") confirmBox("¿Restaurar un respaldo? Los pacientes del archivo se suman a los de este equipo; si un paciente está en ambos, queda la versión más reciente. Antes se guarda una copia del estado actual.", "Elegir archivo", () => $("imp").click());
     else if (a === "retry") Store.retry();
     else if (a === "his-save") {

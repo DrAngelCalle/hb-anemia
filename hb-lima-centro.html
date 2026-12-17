@@ -1343,7 +1343,7 @@ const Clin = (() => {
       sub: "DIRIS Lima Norte · Anemia en menores de 36 meses y gestantes",
       target: ["rnbp", "lt6", "m6_11", "m12_23", "m24_35", "gest"], targetText: "niñas y niños menores de 36 meses y gestantes", kidsShort: "< 36 meses",
       goalC: 240, goalS: 60, second: "Visita domiciliaria", secondKey: "visit", secondLabel: "Visitas domiciliarias", secondOne: "visita", secondMany: "visitas",
-      buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["gest", "Gestantes"], ["fuera", "Fuera de la población objetivo"]],
+      buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["gest", "Gestantes"], ["fuera", "Otros pacientes registrados (otro diagnóstico u otra edad)"]],
       bucketOf: (g) => (g === "gest" ? "gest" : g === "rnbp" || g === "lt6" || g === "m6_11" ? "m0" : g === "m12_23" || g === "m24_35" ? "m1" : "fuera") },
     limacentro: { id: "limacentro", name: "HB Lima Centro", org: "DIRIS Lima Centro", appCode: "HBLC",
       sub: "DIRIS Lima Centro · Anemia en menores de 36 meses (énfasis en menores de 12 meses) y gestantes",
@@ -1351,7 +1351,7 @@ const Clin = (() => {
       goalC: 200, goalS: 50, goalV: 20, goalE: 5, second: "Telemonitoreo", secondTypes: ["Telemonitoreo", "Teleconsulta", "Teleorientación"], secondKey: "tele",
       secondLabel: "Telemonitoreos, teleconsultas y teleorientaciones", secondOne: "telemonitoreo, teleconsulta o teleorientación", secondMany: "telemonitoreos y teleconsultas",
       beneficiarios: true, otrosText: "adolescentes, madres u otros", otrosShort: "Otros",
-      buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["m3", "Niñas y niños de 3 a 4 años (atención general)"], ["gest", "Gestantes"], ["adol", "Adolescentes mujeres de 12 a 17 años"], ["madre", "Madres de niñas y niños menores de 3 años"], ["fuera", "Fuera de la población objetivo"]],
+      buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["m3", "Niñas y niños de 3 a 4 años (atención general)"], ["gest", "Gestantes"], ["adol", "Adolescentes mujeres de 12 a 17 años"], ["madre", "Madres de niñas y niños menores de 3 años"], ["fuera", "Otros pacientes registrados (otro diagnóstico u otra edad)"]],
       bucketOf: (g) => (g === "gest" ? "gest" : g === "rnbp" || g === "lt6" || g === "m6_11" ? "m0" : g === "m12_23" || g === "m24_35" ? "m1" : "fuera") }
     ,nutricion: { id: "nutricion", name: "HB Nutrición", org: "DIRIS Lima Centro", appCode: "HBNU", fuaKind: "nutricion", nutricion: true,
       sub: "DIRIS Lima Centro · Atención nutricional de menores de 36 meses (prioridad menores de 12 meses) y gestantes con suplementación preventiva o tratamiento de anemia",
@@ -1359,7 +1359,7 @@ const Clin = (() => {
       mainType: "Consulta nutricional", mainOne: "consulta nutricional", mainMany: "Consultas nutricionales",
       goalC: 127, goalS: 100, goalV: 25, goalE: 3, second: "Telemonitoreo", secondTypes: ["Telemonitoreo", "Teleconsulta", "Teleorientación"], secondKey: "tele",
       secondLabel: "Telemonitoreos, teleconsultas y teleorientaciones", secondOne: "telemonitoreo, teleconsulta o teleorientación", secondMany: "telemonitoreos y teleconsultas",
-      buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["gest", "Gestantes"], ["fuera", "Fuera de la población objetivo"]],
+      buckets: [["m0", "Niñas y niños menores de 12 meses"], ["m1", "Niñas y niños de 12 a 35 meses"], ["gest", "Gestantes"], ["fuera", "Otros pacientes registrados (otro diagnóstico u otra edad)"]],
       bucketOf: (g) => (g === "gest" ? "gest" : g === "rnbp" || g === "lt6" || g === "m6_11" ? "m0" : g === "m12_23" || g === "m24_35" ? "m1" : "fuera") }
   };
   let PROF = PROFILES.limanorte;
@@ -1483,7 +1483,7 @@ const Clin = (() => {
       evs.forEach((e) => {
         if (!inR(e.date)) return;
         R.atenciones++;
-        const ben = benOf(p, e, KM[p.id]), k = popOf(e.g), b = ben === "adol" || ben === "madre" ? ben : ben && e.g === "m36_59" ? "m3" : bucketOf(e.g), tgt = PROF.beneficiarios ? !!ben : isTarget(e.g), day = daysBetween(rg.from, e.date) + 1;
+        const ben = benOf(p, e, KM[p.id]), k = popOf(e.g), b = ben === "adol" || ben === "madre" ? ben : ben && e.g === "m36_59" ? "m3" : bucketOf(e.g), inPop = PROF.beneficiarios ? !!ben : isTarget(e.g), tgt = true /* dic. 2026: todos los pacientes registrados suman al informe y a las metas */, day = daysBetween(rg.from, e.date) + 1;
         const dd = R.days[day] || (R.days[day] = { c: 0, v: 0, o: 0 });
         const A = e.type === mainType() ? R.consult : e.type === "Visita domiciliaria" ? R.visit : teleTypes().includes(e.type) ? R.tele : null;
         if (A === R.consult && inR(e.date)) {
@@ -1498,12 +1498,14 @@ const Clin = (() => {
         if (e.nutri) R.nutri[e.nutri] = (R.nutri[e.nutri] || 0) + 1;
         if (A) {
           A.total++; A.by[b] = (A.by[b] || 0) + 1; A.pts.add(p.id);
-          if (ben) { const Z = R.ben[ben] || (R.ben[ben] = { c: 0, v: 0, t: 0, total: 0, pts: new Set() }); Z.total++; Z.pts.add(p.id); if (A === R.consult) Z.c++; else if (A === R.visit) Z.v++; else Z.t++; }
+          const bk = ben || (PROF.beneficiarios ? "otros" : "");
+          if (bk) { const Z = R.ben[bk] || (R.ben[bk] = { c: 0, v: 0, t: 0, total: 0, pts: new Set() }); Z.total++; Z.pts.add(p.id); if (A === R.consult) Z.c++; else if (A === R.visit) Z.v++; else Z.t++; }
           if (tgt) {
             A.meta++; if (A === R.consult) dd.c++; else if (isSecond(e.type)) dd.v++; else dd.o++;
             if (e.dx || e.anemia === true) A.anemia++; else if (e.anemia === false || p.altoRiesgo) A.riesgo++; else A.sinHb++;
-          } else R.ind.fuera++;
-          if (A === R.consult || isSecond(e.type) || (PROF.goalV && A === R.visit)) R.nominal.push({ date: e.date, type: e.type, id: p.id, name: p.name || "Sin nombre", dni: p.dni || "", hc: p.hc || "", g: e.g, dx: e.dx || "", cls: e.clsLabel || "", tgt });
+          }
+          if (!inPop) R.ind.fuera++;   // fuera de los grupos priorizados: se informa aparte, pero suma igual
+          if (A === R.consult || isSecond(e.type) || (PROF.goalV && A === R.visit)) R.nominal.push({ date: e.date, type: e.type, id: p.id, name: p.name || "Sin nombre", dni: p.dni || "", hc: p.hc || "", g: e.g, dx: e.dx || "", cls: e.clsLabel || "", tgt, otros: !inPop });
           R.reg.base++; if (e.regHC) R.reg.hc++; if (e.regHIS) R.reg.his++;
         }
         if (!A || (A !== R.consult && !isSecond(e.type) && !(PROF.goalV && A === R.visit))) { R.otras[e.type] = (R.otras[e.type] || 0) + 1; if (!A) dd.o++; }
@@ -1638,12 +1640,12 @@ const Clin = (() => {
     L.push("", "ANEXO: LISTA NOMINAL DE CONSULTAS NUTRICIONALES, VISITAS DOMICILIARIAS, TELEMONITOREOS Y TELEORIENTACIONES");
     if (!R.nominal.length) L.push("   (sin registros)");
     R.nominal.forEach((x, i) => L.push("   " + (i + 1) + ". " + fmt(x.date) + " · " + x.type + " · " + x.name + (x.dni ? " · DNI " + x.dni : "") + (x.hc ? " · HC " + x.hc : "")
-      + " · " + (GROUPS[x.g] || "grupo no determinado") + (x.tgt ? "" : " · fuera de la población objetivo")));
+      + " · " + (GROUPS[x.g] || "grupo no determinado") + (x.otros ? " · otros pacientes registrados" : "")));
     return L.join("\n");
   }
   function reportTextLC(R, meta, notes, label, fmt) {
     const L = [], pct = (a, b) => (b ? Math.round(a / b * 100) : 0) + " %";
-    const three = (s) => { const z = size3(s); return "niños " + z.ninos + " · gestantes " + z.gest + (z.otros ? " · " + (PROF.otrosText || "fuera de la población objetivo") + " " + z.otros : ""); };
+    const three = (s) => { const z = size3(s); return "niños " + z.ninos + " · gestantes " + z.gest + (z.otros ? " · " + (PROF.otrosText || "otros pacientes registrados") + " " + z.otros : ""); };
     const by = (o) => BUCKETS.filter(([k]) => o[k]).map(([k, t]) => t + ": " + o[k]).join(" · ") || "sin registros";
     const who = (x) => x.name + (x.dni ? " (DNI " + x.dni + ")" : x.hc ? " (HC " + x.hc + ")" : "") + " · " + (GROUPS[x.g] || "grupo no determinado");
     const cnt = (o, list) => Object.keys(o).map((k) => (list ? lbl(list, k) : k) + " " + o[k]).join(", ") || "ninguno";
@@ -1657,7 +1659,9 @@ const Clin = (() => {
       "   Con diagnóstico y tratamiento de anemia: " + R.consult.anemia + " · En riesgo de anemia: " + R.consult.riesgo + " · Sin Hb registrada: " + R.consult.sinHb,
       "   Pacientes atendidos: " + R.consult.pts.size + " · Pacientes nuevos registrados en el periodo: " + R.nuevos, "");
     L.push("   Atenciones por grupo beneficiario (consultas, visitas y telemonitoreos):");
-    benL.forEach((x) => L.push(x)); L.push("");
+    benL.forEach((x) => L.push(x));
+    if (R.ben.otros) { const Z = R.ben.otros; L.push("   7. Otros pacientes registrados (otro diagnóstico u otra edad): " + Z.total + " atenciones (consultas " + Z.c + " · visitas " + Z.v + " · tele " + Z.t + ") · " + Z.pts.size + (Z.pts.size === 1 ? " paciente" : " pacientes")); }
+    L.push("");
     L.push("2. Niños y gestantes con orden de laboratorio para exámenes de apoyo al diagnóstico de anemia por deficiencia de hierro y exámenes parasitológicos",
       "   Hemograma, ferritina o PCR: " + three(R.orders.any),
       "   - Hemograma: " + three(R.orders.hemograma), "   - Ferritina: " + three(R.orders.ferritina), "   - PCR: " + three(R.orders.pcr),
@@ -1700,12 +1704,12 @@ const Clin = (() => {
     L.push("", "ANEXO: LISTA NOMINAL DE CONSULTAS MÉDICAS, VISITAS DOMICILIARIAS, TELEMONITOREOS Y TELEORIENTACIONES");
     if (!R.nominal.length) L.push("   (sin registros)");
     R.nominal.forEach((x, i) => L.push("   " + (i + 1) + ". " + fmt(x.date) + " · " + x.type + " · " + x.name + (x.dni ? " · DNI " + x.dni : "") + (x.hc ? " · HC " + x.hc : "")
-      + " · " + (GROUPS[x.g] || "grupo no determinado") + (x.dx ? " · " + x.dx : x.cls ? " · " + x.cls : "") + (x.tgt ? "" : " · fuera de la población objetivo")));
+      + " · " + (GROUPS[x.g] || "grupo no determinado") + (x.dx ? " · " + x.dx : x.cls ? " · " + x.cls : "") + (x.otros ? " · otros pacientes registrados" : "")));
     return L.join("\n");
   }
   function reportTextLN(R, meta, notes, label, fmt) {
     const L = [], pct = (a, b) => (b ? Math.round(a / b * 100) : 0) + " %";
-    const three = (s) => { const z = size3(s); return "niñas y niños < 36 meses " + z.ninos + " · gestantes " + z.gest + (z.otros ? " · fuera de la población objetivo " + z.otros : ""); };
+    const three = (s) => { const z = size3(s); return "niñas y niños < 36 meses " + z.ninos + " · gestantes " + z.gest + (z.otros ? " · otros pacientes registrados " + z.otros : ""); };
     const by = (o) => BUCKETS.filter(([k]) => o[k]).map(([k, t]) => t + ": " + o[k]).join(" · ") || "sin registros";
     const who = (x) => x.name + (x.dni ? " (DNI " + x.dni + ")" : x.hc ? " (HC " + x.hc + ")" : "") + " · " + (GROUPS[x.g] || "grupo no determinado");
     const cnt = (o, list) => Object.keys(o).map((k) => (list ? lbl(list, k) : k) + " " + o[k]).join(", ") || "ninguno";
@@ -1750,13 +1754,13 @@ const Clin = (() => {
       "   Registradas en HIS-MINSA: " + R.reg.his + " de " + R.reg.base, "");
     L.push("10. Hallazgos, dificultades y nudos críticos",
       "   - Pacientes con exámenes solicitados sin resultado interpretado: " + R.ind.pendRes.size,
-      "   - Consultas y visitas fuera de la población objetivo (no suman a la meta): " + R.ind.fuera);
+      "   - Atenciones de otros pacientes registrados (otro diagnóstico u otra edad; también suman a la meta): " + R.ind.fuera);
     if (!notes.length) L.push("   (sin anotaciones)");
     notes.slice().sort(byDate).forEach((n) => L.push("   - [" + n.area + " · " + n.kind + "] " + fmt(n.date) + ": " + n.text));
     L.push("", "ANEXO: LISTA NOMINAL DE CONSULTAS MÉDICAS Y VISITAS DOMICILIARIAS (EVIDENCIA)");
     if (!R.nominal.length) L.push("   (sin registros)");
     R.nominal.forEach((x, i) => L.push("   " + (i + 1) + ". " + fmt(x.date) + " · " + x.type + " · " + x.name + (x.dni ? " · DNI " + x.dni : "") + (x.hc ? " · HC " + x.hc : "")
-      + " · " + (GROUPS[x.g] || "grupo no determinado") + (x.dx ? " · " + x.dx : x.cls ? " · " + x.cls : "") + (x.tgt ? "" : " · fuera de la población objetivo")));
+      + " · " + (GROUPS[x.g] || "grupo no determinado") + (x.dx ? " · " + x.dx : x.cls ? " · " + x.cls : "") + (x.otros ? " · otros pacientes registrados" : "")));
     return L.join("\n");
   }
 
@@ -3538,9 +3542,9 @@ const HBFua = (() => {
   // Grupo beneficiario (Lima Centro) o población objetivo (demás perfiles)
   function benTag(D, kids) {
     if (!D.g) return "";
-    if (!C.prof().beneficiarios) return C.isTarget(D.g) ? "" : '<span class="tag off">Fuera de la población objetivo</span>';
+    // dic. 2026: todos los pacientes registrados suman al Informe; ya no se marca «fuera de la población objetivo»
+    if (!C.prof().beneficiarios) return "";
     const kd = (kids || []).map((k) => k.dob), ev = { g: D.g, date: C.today(), mode: D.p.mode };
-    if (!C.tgtOf(D.p, ev, kd)) return '<span class="tag off">Fuera de la población objetivo</span>';
     const b = C.benOf(D.p, ev, kd);
     return b === "adol" ? '<span class="tag">Adolescente 12 a 17 años</span> ' : b === "madre" ? '<span class="tag">Madre de menor de 3 años</span> ' : "";
   }
@@ -4455,8 +4459,8 @@ const HBFua = (() => {
       </div>
       ${chartHtml(R, pp, G.goalC, isNow ? C.daysBetween(pp.from, t) + 1 : 0)}
       ${P.beneficiarios ? `<h3>Atenciones por grupo beneficiario</h3><div class="tablewrap"><table class="ben"><thead><tr><th>Grupo</th><th class="num">Atenciones</th><th class="num">Pacientes</th></tr></thead>
-        <tbody>${C.BEN.map(([k, l], i) => { const Z = R.ben[k] || { c: 0, v: 0, t: 0, total: 0, pts: new Set() }; return `<tr><td>${i + 1}. ${esc(BEN_CORTO[k] || l)}<br><small class="muted">Consultas ${Z.c} · visitas ${Z.v} · tele ${Z.t}</small></td><td class="num">${Z.total || 0}</td><td class="num">${Z.pts.size}</td></tr>`; }).join("")}</tbody></table></div>
-        <p class="muted">Cuentan para las metas. El motivo (anemia o atención general) se elige en cada atención; las madres se reconocen por el vínculo con su hijo o hija menor de 3 años, o por la casilla de la Ficha.</p>` : ""}
+        <tbody>${C.BEN.map(([k, l], i) => { const Z = R.ben[k] || { c: 0, v: 0, t: 0, total: 0, pts: new Set() }; return `<tr><td>${i + 1}. ${esc(BEN_CORTO[k] || l)}<br><small class="muted">Consultas ${Z.c} · visitas ${Z.v} · tele ${Z.t}</small></td><td class="num">${Z.total || 0}</td><td class="num">${Z.pts.size}</td></tr>`; }).join("")}${R.ben.otros ? `<tr><td>7. Otros pacientes registrados (otro diagnóstico u otra edad)<br><small class="muted">Consultas ${R.ben.otros.c} · visitas ${R.ben.otros.v} · tele ${R.ben.otros.t}</small></td><td class="num">${R.ben.otros.total}</td><td class="num">${R.ben.otros.pts.size}</td></tr>` : ""}</tbody></table></div>
+        <p class="muted">Todos los pacientes registrados cuentan para las metas. El motivo (anemia o atención general) se elige en cada atención; las madres se reconocen por el vínculo con su hijo o hija menor de 3 años, o por la casilla de la Ficha.</p>` : ""}
 
       <h3>1. ${esc(C.prof().mainMany || "Consultas médicas")}</h3>
       ${C.prof().nutricion ? `<div class="tablewrap"><table><tbody><tr><td>Con tratamiento de anemia</td><td class="num">${R.consult.trat}</td></tr><tr><td>Con suplementación preventiva</td><td class="num">${R.consult.prev}</td></tr>
@@ -4527,7 +4531,7 @@ const HBFua = (() => {
       <h3>8. Hallazgos, dificultades y nudos críticos</h3>
       <div class="tablewrap"><table><tbody>
         <tr><td>Pacientes con exámenes solicitados sin resultado interpretado</td><td class="num">${R.ind.pendRes.size}</td></tr>
-        <tr><td>Consultas y visitas fuera de la población objetivo (no suman a la meta)</td><td class="num">${R.ind.fuera}</td></tr></tbody></table></div>
+        <tr><td>Atenciones de otros pacientes registrados (otro diagnóstico u otra edad; también suman a la meta)</td><td class="num">${R.ind.fuera}</td></tr></tbody></table></div>
       ${notes.length ? `<ul class="rowlist">${notes.map((n) => `<li><b>${esc(n.area)} · ${esc(n.kind)}</b> · ${fmtDate(n.date)}: ${esc(n.text)} <button class="btn small" data-act="del-note" data-id="${esc(n.id)}">Quitar</button></li>`).join("")}</ul>` : `<p class="muted">Sin anotaciones en el periodo. Regístrelas aquí a medida que ocurren; saldrán en el informe.</p>`}
       <div class="grid">
         <label class="field" for="n-date"><span>Fecha</span><input type="date" id="n-date" data-n="date" value="${esc(noteDraft.date)}"></label>
@@ -4539,7 +4543,7 @@ const HBFua = (() => {
 
       <details><summary>Lista nominal de consultas y ${esc(P.secondMany)} (evidencia, ${R.nominal.length})</summary><div class="tablewrap"><table>
         <thead><tr><th>Fecha</th><th>Atención</th><th>Paciente</th><th>Grupo</th><th>Diagnóstico</th></tr></thead>
-        <tbody>${R.nominal.map((x) => `<tr><td class="num">${fmtDate(x.date)}</td><td>${esc(x.type)}</td><td>${x.id && Store.get(x.id) ? openBtn(Store.get(x.id)) : esc(x.name)}${x.dni ? "<br><small>DNI " + esc(x.dni) + "</small>" : ""}</td><td>${esc(C.GROUPS[x.g] || "—")}${x.tgt ? "" : '<br><small class="muted">fuera de la población objetivo</small>'}</td><td>${esc(x.dx || x.cls || "—")}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">Sin registros en el periodo.</td></tr>'}</tbody></table></div></details>
+        <tbody>${R.nominal.map((x) => `<tr><td class="num">${fmtDate(x.date)}</td><td>${esc(x.type)}</td><td>${x.id && Store.get(x.id) ? openBtn(Store.get(x.id)) : esc(x.name)}${x.dni ? "<br><small>DNI " + esc(x.dni) + "</small>" : ""}</td><td>${esc(C.GROUPS[x.g] || "—")}${x.otros ? '<br><small class="muted">otros pacientes registrados</small>' : ""}</td><td>${esc(x.dx || x.cls || "—")}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">Sin registros en el periodo.</td></tr>'}</tbody></table></div></details>
     </section>
     ${consumoCard(pp)}
     <div class="actions">

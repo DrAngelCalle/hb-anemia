@@ -4428,7 +4428,8 @@ const HBFua = (() => {
     if (!ocrOk() && !minor) return "";
     return `<section class="card" id="idcard"><h2>Identificación</h2>
       ${ocrOk() ? `<p class="muted">Fotografíe el DNI y la app registra el número, los apellidos, los nombres${minor ? "" : ", la fecha de nacimiento y el sexo"}. La foto solo se usa para leer los datos: no se guarda. Lee mejor el reverso (las líneas con «<»).</p>
-      <div class="actions">${scanBtn("dni", "Leer DNI del paciente")}${minor ? scanBtn("dniMadre", "Leer DNI de la madre o apoderado") : ""}</div>` : ""}
+      <div class="actions">${scanBtn("filiacion", "Leer hoja de filiación")}${scanBtn("dni", "Leer DNI del paciente")}${minor ? scanBtn("dniMadre", "Leer DNI de la madre o apoderado") : ""}</div>
+      <p class="muted">La hoja de filiación llena de una vez nombre, DNI, historia clínica, fecha de nacimiento, sexo, seguro, dirección, teléfonos y madre.</p>` : ""}
       ${minor ? `<div class="grid">${inp("madreNombre", "Nombre de la madre o apoderado", 'autocomplete="off"')}${inp("madreDni", "DNI de la madre o apoderado", 'inputmode="numeric" maxlength="8" autocomplete="off"')}</div>` : ""}
     </section>`;
   }
@@ -4451,6 +4452,7 @@ const HBFua = (() => {
     });
   }
   async function scanDni(kind, file) {
+    if (kind === "filiacion") return scanFiliacion(file, false);
     try { ocrPhoto(kind, await shrink(file, 1600, 0.85)); } catch (e) { toast("No se pudo abrir la foto del DNI. Intente de nuevo."); }
   }
   // Una vez por app: las atenciones ya registradas cuyo HIS, notas o FUA indican telemonitoreo, teleconsulta, teleorientación
@@ -4537,6 +4539,102 @@ const HBFua = (() => {
       else { if (nombre) p.name = nombre; if (r.dni) p.dni = r.dni; if (r.dob) p.dob = r.dob; if (r.sex) p.sex = r.sex; }
       Store.save(p); closeModal(); render(false); toast("Ficha actualizada con los datos del DNI.");
     };
+  }
+
+  /* Lectura de la HOJA DE FILIACIÓN del establecimiento (texto del reconocimiento del teléfono).
+     Sirve si cada dato viene en la misma línea que su rótulo, en la línea siguiente o en columnas (todos los rótulos y luego todos los valores). */
+  function parseFiliacion(text) {
+    const N = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+    const W = "[A-Z]*";   // cada rótulo consume sus palabras completas
+    const LAB = [["ape", "APELLIDOS?"], ["nom", "NOMBRES?(?!\\s+(?:DEL?|Y)\\b)"], ["dob", "FECHA\\s+(?:DE\\s+)?NAC" + W], ["civ", "ESTADO\\s+CIVIL"], ["ins", "GRADO\\s+DE\\s+INSTR" + W], ["ocu", "OCUPACION"], ["rel", "RELIGION"],
+      ["lug", "LUGAR\\s+DE\\s+NAC" + W], ["pad", "NOMBRE\\s+DEL\\s+PADRE"], ["mad", "NOMBRE\\s+DE\\s+LA\\s+MADRE"], ["fal", "FALLECID[OA]"], ["his", "N\\s*[°ºO.]*\\s*(?:DE\\s+)?HISTORIA(?:\\s+CLINICA)?"], ["sex", "SEXO"],
+      ["seg", "TIPO\\s+(?:DE\\s+)?SEGURO"], ["dni", "D\\.?\\s?N\\.?\\s?I\\.?(?=\\s|:|$)"], ["eda", "EDAD"], ["gps", "(?:GPO|GRUPO)\\.?\\s+SANG" + W], ["frh", "FACTOR\\s+RH"], ["dep", "DEPARTAMENTO"], ["pro", "PROVINCIA"],
+      ["dis", "DISTRITO"], ["dir", "DIRECCION(?!\\s+ACTUAL)"], ["loc", "LOCALIDAD"], ["ref", "REFERENCIA"], ["tel", "N\\s*[°ºO.]*\\s*(?:DE\\s+)?TELEFONO"], ["cel", "N\\s*[°ºO.]*\\s*(?:DE\\s+)?CELULAR"],
+      ["arc", "N\\s*[°ºO.]*\\s*(?:DE\\s+)?ARCHIVO(?:\\s+CLINICO)?"], ["_", "(?:DATOS\\s+GENERALES|DIRECCION\\s+ACTUAL|DATOS\\s+DEL\\s+ACOMP" + W + "(?:\\s+[A-Z]+)*|N\\s*[°ºO.]*\\s*DOC|NOMBRES\\s+Y\\s+APELLIDOS|PARENTESCO|FECHA\\s+DE\\s+ATENCION|SERVICIO[^\\n]*|DIAGNOSTICO[^\\n]*|HOJA\\s+DE\\s+FILIACION)"]]
+      .map(([k, p]) => [k, new RegExp("^(?:" + p + ")(?![A-Z])\\s*:?"), new RegExp("\\s(?:" + p + ")(?![A-Z])" + (["his", "tel", "cel", "arc", "seg", "dob", "mad", "pad", "lug"].includes(k) ? "\\s*:?" : "\\s*:"))]);
+    const labOf = (s) => { for (const [k, re] of LAB) { const m = re.exec(s); if (m) return { k, rest: s.slice(m[0].length).replace(/^[\s:.\-]+/, "").trim() }; } return null; };
+    // una línea puede traer varios rótulos («Apellidos: … N° Historia …»): se parte en cada rótulo
+    const split = (n) => { const out = []; let s = n;
+      for (let guard = 0; guard < 6; guard++) { let cut = -1; for (const [, , re] of LAB) { const m = re.exec(s); if (m && m.index > 0 && (cut < 0 || m.index < cut)) cut = m.index; }
+        if (cut < 0) break; out.push(s.slice(0, cut).trim()); s = s.slice(cut).trim(); }
+      out.push(s); return out.filter(Boolean); };
+    const T = []; String(text || "").split(/\n+/).map(N).filter(Boolean).forEach((n) => split(n).forEach((x) => { T.push({ raw: x, n: x, l: labOf(x) }); }));
+    const V = {};
+    // 1) rótulo con su dato en la misma línea
+    T.forEach((t) => { if (t.l && t.l.k !== "_" && t.l.rest && !labOf(t.l.rest) && V[t.l.k] == null) V[t.l.k] = t.l.rest; });
+    // 2) rótulos sin dato: el dato es el valor que ocupa la misma posición después del bloque de rótulos
+    for (let i = 0; i < T.length; i++) {
+      if (!T[i].l || T[i].l.rest) continue;
+      let s = i; while (s > 0 && T[s - 1].l && !T[s - 1].l.rest) s--;
+      let e = i; while (e + 1 < T.length && T[e + 1].l && !T[e + 1].l.rest) e++;
+      const k = T[i].l.k; if (k === "_" || V[k] != null) continue;
+      let off = 0; for (let j = s; j < i; j++) if (T[j].l.k !== "_" && T[j].l.k !== "fal") off++;
+      const vals = []; for (let j = e + 1; j < T.length && vals.length <= off; j++) { if (T[j].l) break; vals.push(T[j].raw); }
+      const v = vals[off]; if (v != null) V[k] = v;
+    }
+    const r = {};
+    const date = (s) => { const m = /(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*((?:19|20)\d\d)/.exec(s || ""); return m ? m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0") : ""; };
+    const all = T.map((t) => t.raw).join("\n");
+    r.dob = date(V.dob) || date(all);
+    const d8 = (s) => { const m = /\b(\d{8})\b/.exec(String(s || "").replace(/[\s.]/g, "")); return m ? m[1] : ""; };
+    const head = all.split(/DATOS\s+DEL\s+ACOMP/i)[0];
+    r.dni = d8(V.dni) || (() => { const c = {}; (head.match(/\b\d{8}\b/g) || []).forEach((x) => { c[x] = (c[x] || 0) + 1; }); const b = Object.keys(c).sort((a, z) => c[z] - c[a])[0]; return b || ""; })();
+    const hc = /\d{3,10}/.exec(String(V.his || "").replace(/\s/g, "")); r.hc = hc ? hc[0] : "";
+    const ar = /\d{2,10}/.exec(String(V.arc || "").replace(/\s/g, "")); r.archivo = ar ? ar[0] : "";
+    const sx = N(V.sex || all); r.sex = /\bMASCULINO\b/.test(sx) ? "M" : /\bFEMENINO\b/.test(sx) ? "F" : "";
+    const sg = N(V.seg || ""); r.seguro = /SIS|SUBSIDIADO|SEMICONTRIB/.test(sg) ? "SIS" : /ESSALUD/.test(sg) ? "EsSalud" : /PNP|POLIC/.test(sg) ? "PNP" : /FAP/.test(sg) ? "FAP" : /NINGUN|SIN SEGURO|NO TIENE/.test(sg) ? "Sin seguro" : sg ? "Otro" : "";
+    const nameOk = (s) => /^[A-ZÑ' ]{3,}$/.test(N(s)) && N(s).split(" ").length >= 1;
+    r.apellidos = nameOk(V.ape) ? N(V.ape) : ""; r.nombres = nameOk(V.nom) ? N(V.nom) : "";
+    r.madre = nameOk(V.mad) && N(V.mad).split(" ").length >= 2 ? N(V.mad) : "";
+    r.padre = nameOk(V.pad) && N(V.pad).split(" ").length >= 2 ? N(V.pad) : "";
+    // acompañante o responsable: documentos, nombres y parentesco en el mismo orden
+    const tail = all.split(/DATOS\s+DEL\s+ACOMP[^\n]*/i)[1] || "";
+    if (tail) {
+      const tl = tail.split("\n").map((x) => x.trim()).filter(Boolean).map((x) => N(x)).filter((x) => !/^(N\s*[°ºO.]*\s*DOC|NOMBRES Y APELLIDOS|PARENTESCO|FECHA DE ATENCION|SERVICIO|DIAGNOSTICO)/.test(x));
+      const docs = [], names = [], par = [];
+      tl.forEach((x) => { const m = /^(\d{7,12})\b\s*(.*)$/.exec(x); let rest = x; if (m) { docs.push(m[1]); rest = m[2]; }
+        const pm = /\b(MADRE|PADRE|ABUEL[AO]|TI[AO]|HERMAN[AO]|APODERAD[AO])\s*$/.exec(rest); if (pm) { par.push(pm[1]); rest = rest.slice(0, pm.index).trim(); }
+        if (/^[A-ZÑ' ]{6,}$/.test(rest) && rest.split(" ").length >= 2) names.push(rest); });
+      const im = par.indexOf("MADRE");
+      if (im >= 0) { if (!r.madre && names[im]) r.madre = names[im]; const dm = docs[im] || ""; if (/^\d{8}$/.test(dm)) r.madreDni = dm; else if (dm) r.madreDoc = dm; }
+      else if (r.madre) { const k = names.indexOf(r.madre); if (k >= 0 && /^\d{8}$/.test(docs[k] || "")) r.madreDni = docs[k]; }
+    }
+    const tel = (s) => { const m = /(9\d{2})[\s\-.]?(\d{3})[\s\-.]?(\d{3})/.exec(String(s || "")) || /\b(0?1)?[\s\-]?(\d{3})[\s\-](\d{4})\b/.exec(String(s || "")); return m ? (m[1] || "") + m[2] + m[3] : ""; };
+    r.cel = tel(V.cel); r.tel = tel(V.tel);
+    if (!r.cel) { const ph = (head.replace(/\b\d{8}\b/g, " ").match(/\b9\d{2}[\s\-.]?\d{3}[\s\-.]?\d{3}\b/g) || []).map((x) => x.replace(/\D/g, "")); r.cel = ph[0] || ""; if (!r.tel && ph[1] && ph[1] !== r.cel) r.tel = ph[1]; }
+    if (r.tel === r.cel) r.tel = "";
+    const dir = N(V.dir || "");
+    const dis = N(V.dis || "");
+    r.direccion = [dir && !/^ACTUAL/.test(dir) ? dir : "", dis && !/^LIMA$/.test(dis) ? dis : ""].filter(Boolean).join(" - ");
+    return r;
+  }
+  // Foto de la hoja de filiación → datos de la ficha (v2.36). La foto solo se usa para leer: no se guarda.
+  async function ocrFiliacion(data, nuevo) {
+    if (!ocrOk() || !data) return;
+    toast("Leyendo la hoja de filiación…");
+    const id = "f" + Date.now();
+    const text = await new Promise((res) => { ocrWait[id] = res; try { window.AndroidBridge.ocrImage(id, data.split(",")[1]); } catch (e) { delete ocrWait[id]; res(""); } setTimeout(() => { if (ocrWait[id]) { delete ocrWait[id]; res(""); } }, 25000); });
+    const r = parseFiliacion(text);
+    const nombre = titleCase([r.nombres, r.apellidos].filter(Boolean).join(" ")), madre = titleCase(r.madre || "");
+    const F = {}; if (nombre) F.name = nombre; if (r.dni) F.dni = r.dni; if (r.hc || r.archivo) F.hc = r.hc || r.archivo; if (r.dob) F.dob = r.dob; if (r.sex) F.sex = r.sex; if (r.seguro) F.seguro = r.seguro;
+    if (r.direccion) F.address = r.direccion; if (r.cel || r.tel) F.phone1 = r.cel || r.tel; if (r.cel && r.tel) F.phone2 = r.tel; if (madre) { F.madreNombre = madre; F.acompNombre = madre; F.acompParentesco = "Madre"; } if (r.madreDni) F.madreDni = r.madreDni;
+    if (Object.keys(F).length < 2) { toast("No se pudo leer la hoja. Tómela de frente, completa, con buena luz y sin sombras."); return; }
+    const p = nuevo ? null : cur, sx = (v) => (v === "M" ? "Masculino" : v === "F" ? "Femenino" : v || "");
+    const rows = [["Nombre completo", "name"], ["DNI", "dni"], ["N.° de historia clínica", "hc"], ["Fecha de nacimiento", "dob"], ["Sexo", "sex"], ["Tipo de seguro", "seguro"], ["Dirección", "address"], ["Teléfono 1", "phone1"], ["Teléfono 2", "phone2"], ["Madre o apoderado", "madreNombre"], ["DNI de la madre", "madreDni"]]
+      .filter(([, k]) => F[k]).map(([t, k]) => [t, k === "dob" ? fmtDate(F[k]) : k === "sex" ? sx(F[k]) : F[k], p ? (k === "dob" ? (p.dob ? fmtDate(p.dob) : "") : k === "sex" ? sx(p.sex) : p[k] || "") : ""]);
+    $("modal-body").innerHTML = `<h2 id="m-title">Datos leídos de la hoja de filiación</h2>
+      <p class="muted">Revise que coincidan con la hoja antes de usarlos. Lo que no se leyó se completa a mano.</p>
+      <div class="tablewrap"><table><thead><tr><th></th>${p ? "<th>En la ficha</th>" : ""}<th>Leído</th></tr></thead><tbody>${rows.map(([t, b, a]) => `<tr><td>${t}</td>${p ? `<td>${esc(a || "—")}</td>` : ""}<td><b>${esc(b)}</b></td></tr>`).join("")}</tbody></table></div>
+      ${r.madreDoc ? `<p class="muted">Documento de la madre en la hoja: ${esc(r.madreDoc)} (no es DNI de 8 dígitos; no se copió).</p>` : ""}
+      <div class="actions"><button class="btn primary" id="m-yes">${p ? "Usar datos leídos" : "Crear paciente con estos datos"}</button><button class="btn" id="m-no">Cancelar</button></div>`;
+    $("modal").hidden = false; $("m-no").onclick = closeModal;
+    $("m-yes").onclick = () => {
+      if (!p) { closeModal(); if (route !== "pacientes") setRoute("pacientes", true); newPatient(F); return; }
+      Object.keys(F).forEach((k) => { p[k] = F[k]; }); syncMinorRef(p); Store.save(p); closeModal(); render(false); toast("Ficha llenada con la hoja de filiación.");
+    };
+  }
+  async function scanFiliacion(file, nuevo) {
+    try { ocrFiliacion(await shrink(file, 2000, 0.88), nuevo); } catch (e) { toast("No se pudo abrir la foto. Intente de nuevo."); }
   }
 
   /* ================= Historia del paciente para guardar o imprimir ================= */
@@ -5721,11 +5819,13 @@ const HBFua = (() => {
         <div class="tipo-np">
           <button class="btn primary" id="rg-crear">Crear paciente en HB<small>Paciente de anemia o con otro diagnóstico</small></button>
           <button class="btn" id="rg-imp">Importar paciente<small>Ficha de Anemia CS La Huayrona u otra app (archivo .json)</small></button>
+          ${ocrOk() ? `<label class="btn" for="rg-fil" id="rg-fil-l">Escanear hoja de filiación<small>Foto de la hoja del establecimiento: llena la ficha sola</small></label><input type="file" id="rg-fil" accept="image/*" capture="environment" class="vh">` : ""}
         </div>
         <div class="actions"><button class="btn" id="rg-back">Volver</button><button class="btn" id="m-no">Cancelar</button></div>`;
       $("m-no").onclick = closeModal; $("rg-back").onclick = register;
       $("rg-crear").onclick = () => { if (route !== "pacientes") setRoute("pacientes", true); newPatient(); };
       $("rg-imp").onclick = () => { closeModal(); $("imp2").click(); };
+      if ($("rg-fil")) $("rg-fil").onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) { closeModal(); scanFiliacion(f, true); } };
       $("rg-crear").focus({ preventScroll: true });
     }
     const keyOf = (h) => route + "/" + (route === "paciente" ? ptab : "") + "/" + h.textContent.replace(/\(\d+\)/g, "").replace(/\s+/g, " ").trim();
